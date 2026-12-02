@@ -6,33 +6,59 @@ import { exCfg, loadOf, hasLoadRule } from './exercises.js';
 // Eine Übung kann einseitig gemacht werden (Knopf „L/R“ im Training, Standard im Trainings-Editor). Dann gibt es pro Satz
 // ein Gewicht und Wiederholungen links (`reps`) und rechts (`repsR`). Einseitig wird als eigene „Spur“ geführt
 // (Fortschritt, Bestwerte, „Zuletzt“, Freunde) – ohne Umrechnung auf beidseitig, weil der Faktor je Übung stark schwankt.
+// Seit v111 gilt einseitig pro Satz (z. B. 2 Sätze einseitig, 1 beidseitig): `set.uni` am Satz, sonst gilt `ex.uni` der
+// Übung (ältere Daten, Sätze ohne eigene Angabe). Gespeichert: `ex.uni` nur, wenn alle Sätze einseitig sind; bei gemischten
+// Übungen tragen die einseitigen Sätze `uni: true`. Eine gemischte Übung liefert Werte für beide Spuren.
+// Dropsätze (`set.drops` = [{kg, reps, repsR?, load?}]) hängen an einem Arbeitssatz und zählen nur ins Volumen –
+// nicht als Satz, nicht für 1RM, Bestwerte, PRs oder Rangliste (Wunsch Nutzer 2.12.2026).
 export const UNI = '|uni';
 export const trackOf = (ex) => (ex.uni ? ex.name + UNI : ex.name);
 export const isUniTrack = (key) => typeof key === 'string' && key.endsWith(UNI);
 export const trackBase = (key) => (isUniTrack(key) ? key.slice(0, -UNI.length) : key);
+/** Einseitig für diesen Satz? Eigene Angabe am Satz, sonst die der Übung. */
+export const isUniSet = (ex, s) => (s?.uni != null ? !!s.uni : !!ex?.uni);
+/** Spur eines Satzes (Übungsname, einseitig mit „|uni“). */
+export const setTrack = (ex, s, name = ex.name) => (isUniSet(ex, s) ? name + UNI : name);
+/** Alle Spuren einer gespeicherten Übung (beidseitig und/oder einseitig). */
+export function tracksOf(ex) {
+  const out = new Set((ex.sets || []).filter((s) => s.done).map((s) => setTrack(ex, s)));
+  return out.size ? [...out] : [trackOf(ex)];
+}
+/** Einseitig-Zustand einer Satz-Liste: 'all' | 'mixed' | 'none'. */
+export function uniState(ex, sets) {
+  const n = sets.filter((s) => isUniSet(ex, s)).length;
+  return n && n === sets.length ? 'all' : n ? 'mixed' : 'none';
+}
 /** Bewegtes Gewicht eines Satzes: `load` (kg pro Seite ×2 bzw. + Stange, siehe js/exercises.js), sonst kg. */
 export const setLoad = (s) => s.load ?? s.kg;
-/** Geschätztes 1RM eines Satzes; einseitig: die schwächere Seite. */
+/** Geschätztes 1RM eines Satzes; einseitig: die schwächere Seite. Dropsätze zählen nicht. */
 export function setE1rm(s) {
   const kg = setLoad(s);
   return s.repsR != null ? Math.min(e1rm(kg, s.reps), e1rm(kg, s.repsR)) : e1rm(kg, s.reps);
 }
-/** Volumen eines Satzes (einseitig: beide Seiten zusammen). */
-export const setVolume = (s) => setLoad(s) * ((s.reps || 0) + (s.repsR || 0));
+const oneVolume = (s) => (setLoad(s) || 0) * ((s.reps || 0) + (s.repsR || 0));
+/** Volumen eines Satzes (einseitig: beide Seiten zusammen), Dropsätze inklusive. */
+export const setVolume = (s) => oneVolume(s) + (s.drops || []).reduce((a, d) => a + oneVolume(d), 0);
 /** Satz im laufenden Training mit bewegtem Gewicht (für den PR-Vergleich). */
 export const liveSet = (ex, s) => (hasLoadRule(ex) ? { ...s, load: loadOf(ex, s.kg) } : s);
-/** Satz als Text: „30 kg × 10“ bzw. einseitig „30 kg × 10 L · 9 R“. */
+/** Satz als Text: „30 kg × 10“ bzw. einseitig „30 kg × 10 L · 9 R“, Dropsätze dahinter „↘ 20 kg × 8“. */
 export function setText(s, { unit = ' kg', x = ' × ' } = {}) {
   const w = s.warmup ? 'W ' : '';
-  return s.repsR != null ? `${w}${num(s.kg, 2)}${unit}${x}${num(s.reps)} L · ${num(s.repsR)} R` : `${w}${num(s.kg, 2)}${unit}${x}${num(s.reps)}`;
+  const one = (v) => (v.repsR != null ? `${num(v.kg, 2)}${unit}${x}${num(v.reps)} L · ${num(v.repsR)} R` : `${num(v.kg, 2)}${unit}${x}${num(v.reps)}`);
+  return w + one(s) + (s.drops || []).map((d) => ` ↘ ${one(d)}`).join('');
 }
 
 const sortByDate = (a, b) => (a.date + (a.finishedAt || '')).localeCompare(b.date + (b.finishedAt || ''));
 
-/** Arbeitssätze (ohne Aufwärmsätze), die abgehakt wurden. */
-export function workingSets(ex) {
-  return (ex.sets || []).filter((s) => s.done && !s.warmup && s.kg != null && s.reps && (!ex.uni || s.repsR));
+/** Arbeitssätze (ohne Aufwärmsätze), die abgehakt wurden; mit `uni` (true/false) nur einseitige bzw. beidseitige. */
+export function workingSets(ex, uni = null) {
+  return (ex.sets || []).filter((s) => {
+    const u = isUniSet(ex, s);
+    return s.done && !s.warmup && s.kg != null && s.reps && (!u || s.repsR) && (uni == null || u === uni);
+  });
 }
+/** Arbeitssätze einer Spur in einer gespeicherten Übung. */
+const trackSets = (ex, key) => (ex.name === trackBase(key) ? workingSets(ex, isUniTrack(key)) : []);
 
 /**
  * Trainings, die als „vorher“ gelten. Beim Bearbeiten eines gespeicherten Trainings (`opt.exclude` = seine ID,
@@ -42,12 +68,37 @@ function earlier(state, opt = {}) {
   return state.workouts.filter((w) => w.id !== opt.exclude && (!opt.before || w.date <= opt.before));
 }
 
-/** Sätze der Übung aus dem letzten Training, in dem sie vorkam (einseitig und beidseitig getrennt). */
+/** Sätze der Übung aus dem letzten Training, in dem sie vorkam (einseitige und beidseitige Sätze getrennt). */
 export function lastSetsFor(state, name, uni = false, opt = {}) {
   const ws = earlier(state, opt).sort(sortByDate).reverse();
   for (const w of ws) {
-    const ex = w.exercises.find((e) => e.name === name && !!e.uni === !!uni);
-    if (ex && ex.sets.some((s) => s.done)) return { date: w.date, sets: ex.sets.filter((s) => s.done) };
+    for (const ex of w.exercises) {
+      if (ex.name !== name) continue;
+      const sets = ex.sets.filter((s) => s.done && isUniSet(ex, s) === !!uni);
+      if (sets.length) return { date: w.date, sets };
+    }
+  }
+  return null;
+}
+
+/** Alle Sätze der Übung aus dem letzten Training (einseitig und beidseitig in der gemachten Reihenfolge) – für „Zuletzt“ in der Vorschau. */
+export function lastSessionFor(state, name, opt = {}) {
+  const ws = earlier(state, opt).sort(sortByDate).reverse();
+  for (const w of ws) {
+    const sets = w.exercises.filter((e) => e.name === name).flatMap((e) => e.sets.filter((s) => s.done));
+    if (sets.length) return { date: w.date, sets };
+  }
+  return null;
+}
+
+/** Einseitig/beidseitig der Arbeitssätze beim letzten Mal – nur wenn gemischt (dann gleiche Reihenfolge wieder). */
+function lastMix(state, name, opt = {}) {
+  const ws = earlier(state, opt).sort(sortByDate).reverse();
+  for (const w of ws) {
+    const ex = w.exercises.find((e) => e.name === name && e.sets.some((s) => s.done && !s.warmup));
+    if (!ex) continue;
+    const pat = ex.sets.filter((s) => s.done && !s.warmup).map((s) => isUniSet(ex, s));
+    return pat.some(Boolean) && !pat.every(Boolean) ? pat : null;
   }
   return null;
 }
@@ -57,8 +108,7 @@ export function bestFor(state, key, opt = {}) {
   let best = null;
   for (const w of opt.exclude ? earlier(state, { exclude: opt.exclude }) : state.workouts) {
     for (const ex of w.exercises) {
-      if (trackOf(ex) !== key) continue;
-      for (const s of workingSets(ex)) {
+      for (const s of trackSets(ex, key)) {
         const v = setE1rm(s);
         if (!best || v > best.e1rm) best = { e1rm: v, kg: s.kg, reps: s.reps, repsR: s.repsR ?? null, date: w.date };
       }
@@ -71,12 +121,10 @@ export function bestFor(state, key, opt = {}) {
 export function historyFor(state, key) {
   const out = [];
   for (const w of [...state.workouts].sort(sortByDate)) {
-    const ex = w.exercises.find((e) => trackOf(e) === key);
-    if (!ex) continue;
-    const sets = workingSets(ex);
+    const sets = w.exercises.flatMap((e) => trackSets(e, key));
     if (!sets.length) continue;
     const row = { date: w.date, e1rm: Math.max(...sets.map(setE1rm)) };
-    if (ex.uni) {
+    if (isUniTrack(key)) {
       row.l = Math.max(...sets.map((s) => e1rm(setLoad(s), s.reps)));
       row.r = Math.max(...sets.map((s) => e1rm(setLoad(s), s.repsR)));
     }
@@ -101,30 +149,51 @@ export const DEFAULT_SETS = 3;
 /** Geplante Arbeitssätze einer Plan-Übung (1–20, sonst 3). */
 export const setCount = (e) => (e?.sets >= 1 ? Math.min(20, Math.round(e.sets)) : DEFAULT_SETS);
 export function prefill(state, name, uni = false, opt = {}, n = DEFAULT_SETS) {
-  const last = lastSetsFor(state, name, uni, opt);
-  const work = last ? last.sets.filter((s) => !s.warmup) : [];
+  // Beim letzten Mal gemischt (z. B. 2 einseitig, 1 beidseitig) → gleiche Reihenfolge, sonst wie im Plan
+  const mix = lastMix(state, name, opt);
+  const work = { true: lastWork(state, name, true, opt), false: lastWork(state, name, false, opt) };
+  const used = { true: 0, false: 0 };
   return Array.from({ length: n }, (_, i) => {
-    const s = work[i] || work[work.length - 1];
+    const u = mix ? mix[Math.min(i, mix.length - 1)] : !!uni;
+    const list = work[u];
+    const same = list[used[u]++]; // derselbe Satz vom letzten Mal (gab es weniger, gilt das Gewicht des letzten)
+    const s = same || list[list.length - 1];
     const b = blankSet(false, s?.kg ?? null, null);
-    if (uni) b.repsR = null;
+    b.uni = u;
+    if (u) b.repsR = null;
+    // Dropsätze vom letzten Mal (nur am selben Satz): Gewicht vorbelegt, Wdh leer – ohne Wdh wird der Drop nicht gespeichert
+    if (same?.drops?.length) b.drops = same.drops.map((d) => blankDrop(d.kg, u));
     return b;
   });
 }
+const lastWork = (state, name, uni, opt) => (lastSetsFor(state, name, uni, opt)?.sets || []).filter((s) => !s.warmup);
 export function blankSet(warmup = false, kg = null, reps = null, repsR = null) {
   const s = { id: uid(), kg, reps, warmup, done: false };
   if (repsR != null) s.repsR = repsR;
   return s;
 }
+/** Leerer Dropsatz (Gewicht vorbelegt, Wiederholungen leer). */
+export function blankDrop(kg = null, uni = false) {
+  return { id: uid(), kg, reps: null, ...(uni ? { repsR: null } : {}) };
+}
+/** Satz auf einseitig/beidseitig umstellen (Wdh rechts dazu bzw. weg, auch bei den Dropsätzen). */
+export function setUni(s, uni, kg) {
+  s.uni = uni;
+  if (uni) s.repsR = s.done ? (s.repsR ?? s.reps ?? null) : null;
+  else delete s.repsR;
+  if (!s.done && kg !== undefined) s.kg = kg;
+  for (const d of s.drops || []) { if (uni) d.repsR = d.repsR ?? d.reps ?? null; else delete d.repsR; }
+  return s;
+}
 /** Sätze für einseitig/beidseitig neu vorbelegen (Knopf „L/R“): erledigte Sätze bleiben, offene bekommen die kg vom letzten Mal. */
 export function refillFor(state, name, uni, sets) {
-  const fresh = prefill(state, name, uni, {}, Math.max(1, sets.length));
+  // kg vom letzten Mal in dieser Ausführung; gab es sie noch nie, bleibt das Feld leer (einseitig geht meist weniger)
+  const work = lastWork(state, name, uni, {});
   let n = 0;
   return sets.map((s) => {
-    const { repsR, ...base } = s;
-    if (s.done || s.warmup) return uni ? { ...base, repsR: repsR ?? s.reps ?? null } : base;
-    const f = fresh[Math.min(n++, fresh.length - 1)];
-    // kg vom letzten Mal in dieser Ausführung; gab es sie noch nie, bleibt das Feld leer (einseitig geht meist weniger)
-    return { ...base, kg: f ? f.kg : null, reps: null, ...(uni ? { repsR: null } : {}) };
+    if (s.done || s.warmup) return setUni({ ...s }, uni);
+    const f = work[Math.min(n++, work.length - 1)];
+    return setUni({ ...s, reps: null }, uni, f ? f.kg : null);
   });
 }
 
@@ -208,10 +277,17 @@ function collectExercises(a) {
       const c = current(ex);
       // kg pro Seite / Grundgewicht: eingetippter Wert bleibt kg, bewegtes Gewicht steht als load daneben
       const rule = hasLoadRule(ex);
-      const sets = c.sets.filter((s) => s.done).map(({ kg, reps, repsR, warmup }) => ({
-        kg, reps, ...(ex.uni ? { repsR: repsR ?? reps } : {}), warmup, done: true, ...(rule && kg != null ? { load: loadOf(ex, kg) } : {}),
-      }));
-      return { name: c.name, muscle: ex.muscle, ...(String(c.target || '').trim() ? { target: String(c.target).trim() } : {}), variant: !!ex.useVar, ...(ex.uni ? { uni: true } : {}), ...(ex.x2 ? { x2: true } : {}), ...(ex.base > 0 ? { base: ex.base } : {}), sets };
+      const done = c.sets.filter((s) => s.done);
+      // Übung „einseitig“ nur, wenn alle Sätze einseitig sind; sonst tragen die einseitigen Sätze selbst `uni: true`
+      const allUni = done.length > 0 && done.every((s) => isUniSet(ex, s));
+      const one = (v, u) => ({ kg: v.kg, reps: v.reps, ...(u ? { repsR: v.repsR ?? v.reps } : {}), ...(rule && v.kg != null ? { load: loadOf(ex, v.kg) } : {}) });
+      const sets = done.map((s) => {
+        const u = isUniSet(ex, s);
+        const drops = s.warmup ? [] : (s.drops || []).filter((d) => d.kg != null && d.reps > 0).map((d) => one(d, u));
+        const { load, ...base } = one(s, u);
+        return { ...base, warmup: s.warmup, done: true, ...(load != null ? { load } : {}), ...(u && !allUni ? { uni: true } : {}), ...(drops.length ? { drops } : {}) };
+      });
+      return { name: c.name, muscle: ex.muscle, ...(String(c.target || '').trim() ? { target: String(c.target).trim() } : {}), variant: !!ex.useVar, ...(allUni ? { uni: true } : {}), ...(ex.x2 ? { x2: true } : {}), ...(ex.base > 0 ? { base: ex.base } : {}), sets };
     })
     .filter((ex) => ex.sets.length);
 }
@@ -235,7 +311,10 @@ export function startEdit(state, id, back = 'training') {
   });
   const saved = w.exercises.map((ex) => {
     const pe = plan?.ex.find((e) => e.name === ex.name || e.variant?.name === ex.name);
-    const sets = ex.sets.map(({ load, ...s }) => ({ ...s, id: uid(), done: true }));
+    const sets = ex.sets.map(({ load, drops, ...s }) => ({
+      ...s, id: uid(), done: true, uni: isUniSet(ex, s),
+      ...(drops?.length ? { drops: drops.map(({ load: _l, ...d }) => ({ ...d, id: uid() })) } : {}),
+    }));
     const isVar = !!pe?.variant && pe.variant.name === ex.name && pe.name !== ex.name;
     return {
       key: pe?.id || uid(), name: isVar ? pe.name : ex.name, target: pe?.target || '', muscle: ex.muscle, variant: pe?.variant || null,

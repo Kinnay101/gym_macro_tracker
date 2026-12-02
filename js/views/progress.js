@@ -1,7 +1,7 @@
 // Fortschritt: 1RM-Verlauf, Bestwerte, Sätze pro Muskel; Umschalter zu Freunde & Rangliste. Der Kalender (calendar) wird von der Trainingsseite angezeigt.
 import { esc, num, today, addDays, parseKey, dayKey, daysBetween, icon, I, weekStart } from '../util.js';
 import { t, monthName, shortDate, weekdayHeaders, longDate, weekdayShort, dayMonth } from '../i18n.js';
-import { historyFor, bestFor, setsByTarget, trackOf, isUniTrack, trackBase, volume } from '../workout.js';
+import { historyFor, bestFor, setsByTarget, tracksOf, isUniTrack, trackBase } from '../workout.js';
 import { allExercises } from '../exercises.js';
 import { goals, sumEntries, dayEntries, kcalToKj } from '../nutrition.js';
 import { MUSCLES, dayPlan, planShort } from '../plan.js';
@@ -21,7 +21,7 @@ const PR_SHOWN = 6;
 
 function exerciseNames(state) {
   const names = new Set();
-  for (const w of state.workouts) for (const e of w.exercises) names.add(trackOf(e)); // einseitig = eigene Spur
+  for (const w of state.workouts) for (const e of w.exercises) for (const k of tracksOf(e)) names.add(k); // einseitig = eigene Spur (auch einzelne Sätze)
   return [...names].sort((a, b) => trackLabel(a).localeCompare(trackLabel(b)));
 }
 
@@ -73,23 +73,6 @@ function lastWeeks(n = WEEKS) {
 }
 const signed = (v, dec = 0) => (v > 0 ? '+' : v < 0 ? '−' : '±') + num(Math.abs(v), dec);
 const kFmt = (v) => (v >= 1000 ? `${num(v / 1000, v % 1000 ? 1 : 0)}k` : num(v));
-
-/** Kraft: Volumen pro Woche (+ Anzahl Trainings). */
-function volumeCards(state) {
-  const weeks = lastWeeks();
-  const cur = weeks[weeks.length - 1];
-  const per = weeks.map((ws) => {
-    const ws7 = addDays(ws, 6);
-    const list = state.workouts.filter((w) => w.date >= ws && w.date <= ws7);
-    return { ws, n: list.length, vol: list.reduce((a, w) => a + volume(w), 0) };
-  });
-  if (!per.some((x) => x.n)) return '';
-  const done4 = per.slice(-5, -1); // die letzten vier abgeschlossenen Wochen
-  const avg = done4.reduce((a, x) => a + x.n, 0) / done4.length;
-  const chart = barChart(per.map((x) => ({ v: x.vol, label: dayMonth(x.ws), top: x.n ? String(x.n) : '', dim: x.ws === cur, tip: t('progress.weekOf', { d: dayMonth(x.ws) }), sub: t('progress.nWorkouts', { n: x.n }) })), { fmt: kFmt, valFmt: (v) => `${num(Math.round(v))} kg` });
-  return `<section class="card tight"><h3>${esc(t('progress.volumeWeek'))}</h3><div class="small muted">${esc(t('progress.perWeek', { n: num(avg, 1) }))}</div>
-      ${chart}<div class="tiny muted">${esc(t('progress.volumeHint'))}</div></section>`;
-}
 
 /** Körper & Ernährung: Gewichtstrend (Wochenschnitt), Kalorien pro Woche gegenüber dem Ziel, Tage nach Plan. */
 function bodyStats(state) {
@@ -223,13 +206,12 @@ function strength(state) {
   const key = today();
   const spm = setsByTarget(state, addDays(key, -6), key);
 
-  // Reihenfolge nach Vorschlag Janis (Feedback 27.11.): Sätze pro Muskel, Volumen, 1RM, Bestwerte
+  // Reihenfolge nach Vorschlag Janis (Feedback 27.11.): Sätze pro Muskel, 1RM, Bestwerte (Volumen-Karte entfernt, Wunsch Nutzer 2.12.)
   return `
     <section class="card tight"><div class="card-head"><h3>${esc(t('progress.setsPerMuscle'))}</h3><span class="tiny muted">${esc(t('progress.last7'))}</span></div>
       ${muscleSets(spm, { details: spmDetails })}
       <button class="link small" data-act="spm-details" aria-expanded="${spmDetails}">${esc(t(spmDetails ? 'progress.targetsHide' : 'progress.targetsShow'))}</button>
     </section>
-    ${volumeCards(state)}
     <section class="card"><h3>${esc(t('progress.e1rm'))}</h3>${chart}</section>
     <section class="card tight"><h3>${esc(t(allPrs || allPr.length <= PR_SHOWN ? 'progress.prs' : 'progress.prsRecent'))}</h3>
       ${prs.length ? `<div class="list">${prs.map(({ n, b }) => `<div class="item"><div class="grow"><div class="ellipsis" style="font-weight:600">${esc(trackLabel(n))}</div>

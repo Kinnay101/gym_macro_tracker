@@ -468,6 +468,18 @@ a.icon-btn, a.head-btn { color: var(--text); }
   color: var(--muted); font-size: .647rem; font-weight: 800; letter-spacing: .02em; text-transform: none; cursor: pointer; }
 .uni-pill::after { content: ''; position: absolute; inset: -9px -2px; }
 .uni-pill[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--card-2)); }
+.uni-pill[aria-pressed="mixed"] { color: var(--accent); border: 1px dashed var(--accent); }
+/* Pro Satz einseitig/beidseitig: beidseitiger Satz in der L/R-Tabelle → Wdh über beide Spalten; „L/R“ klein an der Satznummer */
+.set-row .input.span2 { grid-column: span 2; }
+.set-row .no { position: relative; }
+.set-row .no .no-tag { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); font-style: normal; font-size: .5rem; font-weight: 800;
+  line-height: 1; padding: 1px 3px; border-radius: 4px; background: var(--accent); color: var(--on-accent); letter-spacing: .02em; }
+/* Dropsatz: kleinere Zeile direkt unter dem Satz */
+.set-row.drop { margin-top: -4px; }
+.set-row.drop .input { min-height: 36px; border-radius: 10px; }
+.set-row.drop .drop-mark { width: 34px; text-align: center; color: var(--accent); font-weight: 800; }
+.set-row.drop .prev { font-size: .647rem; text-transform: uppercase; letter-spacing: .04em; }
+.set-row.drop .drop-x { justify-self: center; color: var(--muted); }
 .uni-pill:active { filter: brightness(1.3); }
 .chart .line.alt { stroke: var(--cardio); }
 .chart .pt.alt { fill: var(--cardio); }
