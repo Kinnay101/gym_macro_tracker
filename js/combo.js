@@ -31,7 +31,7 @@ function draw(input, showAll = false) {
   const typed = input.value.trim().toLowerCase();
   const q = showAll ? '' : typed;
   const all = values(input);
-  const hits = all.filter((v) => !q || v.toLowerCase().includes(q)).slice(0, 40);
+  const hits = all.filter((v) => !q || v.toLowerCase().includes(q)).slice(0, 80);
   const isNew = typed && !showAll && !all.some((v) => v.toLowerCase() === typed);
   if (!hits.length && !isNew) { close(); return; }
   const parent = input.parentElement;
@@ -45,13 +45,14 @@ function draw(input, showAll = false) {
   }
   box.style.top = `${input.offsetTop + input.offsetHeight + 4}px`;
   box.style.left = `${input.offsetLeft}px`;
-  box.style.width = `${input.offsetWidth}px`;
+  // bis zum rechten Rand der Zeile (z. B. unter den Pfeil-Knöpfen weiter) – lange Übungsnamen brechen sonst zweimal um
+  box.style.width = `${Math.max(input.offsetWidth, parent.clientWidth - input.offsetLeft)}px`;
   box.innerHTML = hits.map((v) => `<button type="button" class="combo-opt" role="option" data-v="${esc(v)}" aria-selected="${v.toLowerCase() === typed}">${esc(v)}</button>`).join('')
-    + (isNew ? `<div class="combo-new">${esc(t('combo.new', { v: input.value.trim() }))}</div>` : '');
+    + (isNew ? `<div class="combo-new">${esc(t(input.dataset.comboNew || 'combo.new', { v: input.value.trim() }))}</div>` : '');
   cur = input;
-  // Aktuellen Wert in der Liste zeigen, Liste ganz sichtbar machen (z. B. unten im Fenster)
+  // Aktuellen Wert in der Liste zeigen, sonst oben beginnen; Liste ganz sichtbar machen (z. B. unten im Fenster)
   const sel = box.querySelector('[aria-selected="true"]');
-  if (sel) box.scrollTop = Math.max(0, sel.offsetTop - 44);
+  box.scrollTop = sel ? Math.max(0, sel.offsetTop - 44) : 0;
   requestAnimationFrame(() => box?.scrollIntoView({ block: 'nearest' }));
 }
 

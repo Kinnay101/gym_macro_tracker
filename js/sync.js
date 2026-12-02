@@ -127,6 +127,7 @@ export function syncNow() {
       do {
         again = false;
         await pull();
+        store.purgeNow(); // alte Daten (vor DATA_START) aus dem Konto: lokal entfernen, push() löscht sie auf dem Server
         for (const fn of afterPull) { try { fn(); } catch (e) { console.warn('Nach dem Herunterladen', e); } }
         await push();
       } while (again);
@@ -183,7 +184,8 @@ async function pull() {
   if (apply.length) {
     applying = true;
     try {
-      store.update((s) => { for (const r of apply) applyDoc(s, r.key, r.deleted ? undefined : r.data); finishDocs(s, { initial }); });
+      // raw: Daten vor DATA_START erst nach dem Merken entfernen (purgeNow in syncNow) – dann geht die Löschung ins Konto
+      store.update((s) => { for (const r of apply) applyDoc(s, r.key, r.deleted ? undefined : r.data); finishDocs(s, { initial }); }, { raw: true });
     } finally {
       applying = false;
     }

@@ -358,7 +358,9 @@ document.addEventListener('keydown', (e) => {
 const DRAG_START = 12; // px, bevor das Fenster dem Finger folgt
 let drag = null;
 let sheetScrolledAt = 0;
+let lastTouchEnd = 0;
 $sheetRoot.addEventListener('scroll', () => { sheetScrolledAt = Date.now(); }, true);
+$sheetRoot.addEventListener('touchend', () => { lastTouchEnd = Date.now(); }, { passive: true, capture: true });
 /** Liegt unter dem Finger ein eigener Scrollbereich (z. B. Ziel-Liste)? Dann gehört die Geste ihm. */
 function innerScroller(target, sh) {
   for (let el = target; el && el !== sh; el = el.parentElement) {
@@ -367,15 +369,33 @@ function innerScroller(target, sh) {
   }
   return false;
 }
+// Feedback Nutzer 2.12.: Nach dem Scrollen liess sich das Feedback-Fenster kaum noch wegwischen – der Finger landete
+// auf einem Antwort-Feld (Textfeld/Auswahl) oder die Geste begann, als das Fenster noch nicht ganz oben war. Darum:
+// Felder blockieren nur, wenn man gerade in ihnen tippt; und wer von weiter unten nach oben zurückwischt, kann in
+// derselben Bewegung weiterziehen, sobald das Fenster oben ist (`wait`), sofern der Browser die Geste noch abgibt.
+function blocksDrag(target) {
+  const f = target.closest('input, textarea, select');
+  return !!target.closest('.fat-bar') || (!!f && (f === document.activeElement || f.type === 'range'));
+}
 $sheetRoot.addEventListener('touchstart', (e) => {
   const sh = e.target.closest('.sheet');
-  if (!sh || e.touches.length !== 1 || sh.scrollTop > 0 || e.target.closest('input, textarea, select, .fat-bar') || innerScroller(e.target, sh)
-    || Date.now() - sheetScrolledAt < 350) { drag = null; return; }
-  drag = { sh, x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: 0, dy: 0, on: false };
+  if (!sh || e.touches.length !== 1 || blocksDrag(e.target) || innerScroller(e.target, sh)) { drag = null; return; }
+  const wait = sh.scrollTop > 0;
+  // Nur Schwung-Scrollen (Scroll-Ereignisse nach dem Loslassen) sperrt kurz – nicht ein Scrollen mit dem Finger, das
+  // gerade erst aufgehört hat (sonst ging der nächste Wisch nach unten oft ins Leere)
+  if (!wait && sheetScrolledAt > lastTouchEnd && Date.now() - sheetScrolledAt < 300) { drag = null; return; }
+  drag = { sh, x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: 0, dy: 0, on: false, wait };
 }, { passive: true });
 $sheetRoot.addEventListener('touchmove', (e) => {
   if (!drag) return;
   const t = e.touches[0];
+  if (drag.wait) {
+    // Fenster scrollt noch nach oben: erst übernehmen, wenn es oben angekommen ist und der Finger weiter nach unten zieht
+    if (drag.sh.scrollTop > 0 || t.clientY <= drag.y0) { drag.y0 = Math.max(drag.y0, t.clientY); return; }
+    if (!e.cancelable) { drag = null; return; } // Browser scrollt selbst weiter (Android) → nicht dazwischenfunken
+    Object.assign(drag, { wait: false, on: true, y0: t.clientY, x0: t.clientX, t0: Date.now() });
+    return;
+  }
   let dy = t.clientY - drag.y0;
   if (!drag.on) {
     // erst bei klar senkrechter Bewegung nach unten übernehmen; seitlich oder nach oben → normales Scrollen

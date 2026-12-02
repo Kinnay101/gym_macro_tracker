@@ -3,6 +3,25 @@ import { esc, num, icon, I } from './util.js';
 import { t } from './i18n.js';
 import { kcalToKj } from './nutrition.js';
 import { isUniTrack, trackBase } from './workout.js';
+import { MUSCLES } from './plan.js';
+
+/**
+ * Sätze pro Muskelgruppe als Balken (Daten aus setsByTarget/splitSets in js/workout.js). `details`: darunter je Ziel
+ * (z. B. „obere Brust“), Übungen ohne Ziel zuletzt als „ohne Ziel“.
+ */
+export function muscleSets(data, { details = false, scale = 10 } = {}) {
+  const max = Math.max(scale, ...Object.values(data).map((x) => x.n));
+  return MUSCLES.map((m) => {
+    const x = data[m];
+    const n = x?.n || 0;
+    const rows = details && n
+      ? [...x.t.values()].sort((a, b) => (a.label ? 0 : 1) - (b.label ? 0 : 1) || b.n - a.n || a.label.localeCompare(b.label, 'de'))
+      : [];
+    const sub = rows.length ? `<div class="ms-sub">${rows.map((r) => `<div class="ms-t${r.label ? '' : ' none'}"><span class="ellipsis">${esc(r.label || t('progress.noTarget'))}</span><span>${num(r.n)}</span></div>`).join('')}</div>` : '';
+    return `<div class="bar-row"><div class="top"><span>${esc(t('m.' + m))}</span><span class="muted">${num(n)}</span></div>
+      <div class="bar"><i style="width:${(n / max) * 100}%;background:var(--accent)"></i></div>${sub}</div>`;
+  }).join('');
+}
 
 /** Symbol passend zur Cardio-Art (Velo, Schwimmen, Rudern, Treppe; Laufen/Gehen/Laufband/Crosstrainer = Läufer). */
 export function cardioIcon(type) {

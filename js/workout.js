@@ -92,15 +92,18 @@ export function volume(w) {
 }
 
 /**
- * Sätze beim Start: immer 3 Arbeitssätze (Wunsch Nutzer). Gab es die Übung schon, steht nur das Gewicht (kg) der
- * Arbeitssätze vom letzten Mal drin (hatte man weniger als 3, wird der letzte wiederholt). Wiederholungen bleiben leer
- * und werden selbst eingetragen – damit gilt der Satz als gemacht (siehe views/active.js). „Zuletzt“ zeigt kg×Wdh.
+ * Sätze beim Start: so viele Arbeitssätze, wie im Trainings-Editor bei der Übung steht (`sets`, Standard 3). Gab es die
+ * Übung schon, steht nur das Gewicht (kg) der Arbeitssätze vom letzten Mal drin (hatte man weniger, wird der letzte
+ * wiederholt). Wiederholungen bleiben leer und werden selbst eingetragen – damit gilt der Satz als gemacht (siehe
+ * views/active.js). „Zuletzt“ zeigt kg×Wdh.
  */
 export const DEFAULT_SETS = 3;
-export function prefill(state, name, uni = false, opt = {}) {
+/** Geplante Arbeitssätze einer Plan-Übung (1–20, sonst 3). */
+export const setCount = (e) => (e?.sets >= 1 ? Math.min(20, Math.round(e.sets)) : DEFAULT_SETS);
+export function prefill(state, name, uni = false, opt = {}, n = DEFAULT_SETS) {
   const last = lastSetsFor(state, name, uni, opt);
   const work = last ? last.sets.filter((s) => !s.warmup) : [];
-  return Array.from({ length: DEFAULT_SETS }, (_, i) => {
+  return Array.from({ length: n }, (_, i) => {
     const s = work[i] || work[work.length - 1];
     const b = blankSet(false, s?.kg ?? null, null);
     if (uni) b.repsR = null;
@@ -114,7 +117,7 @@ export function blankSet(warmup = false, kg = null, reps = null, repsR = null) {
 }
 /** Sätze für einseitig/beidseitig neu vorbelegen (Knopf „L/R“): erledigte Sätze bleiben, offene bekommen die kg vom letzten Mal. */
 export function refillFor(state, name, uni, sets) {
-  const fresh = prefill(state, name, uni);
+  const fresh = prefill(state, name, uni, {}, Math.max(1, sets.length));
   let n = 0;
   return sets.map((s) => {
     const { repsR, ...base } = s;
@@ -146,8 +149,8 @@ export function startWorkout(state, planId) {
       ...loadRule(state, e.name),
       useVar: false,
       skipped: e.optional, // optionale Übungen sind erst mal übersprungen
-      sets: prefill(state, e.name, !!e.uni),
-      varSets: e.variant ? prefill(state, e.variant.name, !!e.uni) : null,
+      sets: prefill(state, e.name, !!e.uni, {}, setCount(e)),
+      varSets: e.variant ? prefill(state, e.variant.name, !!e.uni, {}, setCount(e)) : null,
     })),
   };
 }
@@ -208,7 +211,7 @@ function collectExercises(a) {
       const sets = c.sets.filter((s) => s.done).map(({ kg, reps, repsR, warmup }) => ({
         kg, reps, ...(ex.uni ? { repsR: repsR ?? reps } : {}), warmup, done: true, ...(rule && kg != null ? { load: loadOf(ex, kg) } : {}),
       }));
-      return { name: c.name, muscle: ex.muscle, variant: !!ex.useVar, ...(ex.uni ? { uni: true } : {}), ...(ex.x2 ? { x2: true } : {}), ...(ex.base > 0 ? { base: ex.base } : {}), sets };
+      return { name: c.name, muscle: ex.muscle, ...(String(c.target || '').trim() ? { target: String(c.target).trim() } : {}), variant: !!ex.useVar, ...(ex.uni ? { uni: true } : {}), ...(ex.x2 ? { x2: true } : {}), ...(ex.base > 0 ? { base: ex.base } : {}), sets };
     })
     .filter((ex) => ex.sets.length);
 }
@@ -227,8 +230,8 @@ export function startEdit(state, id, back = 'training') {
   const fromPlan = (e) => ({
     key: e.id, name: e.name, target: e.target, muscle: e.muscle, variant: e.variant, optional: e.optional, uni: !!e.uni, ...loadRule(state, e.name), useVar: false,
     skipped: bare ? e.optional : true,
-    sets: prefill(state, e.name, !!e.uni, opt),
-    varSets: e.variant ? prefill(state, e.variant.name, !!e.uni, opt) : null,
+    sets: prefill(state, e.name, !!e.uni, opt, setCount(e)),
+    varSets: e.variant ? prefill(state, e.variant.name, !!e.uni, opt, setCount(e)) : null,
   });
   const saved = w.exercises.map((ex) => {
     const pe = plan?.ex.find((e) => e.name === ex.name || e.variant?.name === ex.name);
@@ -237,8 +240,8 @@ export function startEdit(state, id, back = 'training') {
     return {
       key: pe?.id || uid(), name: isVar ? pe.name : ex.name, target: pe?.target || '', muscle: ex.muscle, variant: pe?.variant || null,
       optional: false, uni: !!ex.uni, ...(ex.x2 ? { x2: true } : {}), ...(ex.base > 0 ? { base: ex.base } : {}), useVar: isVar, skipped: false,
-      sets: isVar ? prefill(state, pe.name, !!ex.uni, opt) : sets,
-      varSets: isVar ? sets : (pe?.variant ? prefill(state, pe.variant.name, !!ex.uni, opt) : null),
+      sets: isVar ? prefill(state, pe.name, !!ex.uni, opt, setCount(pe)) : sets,
+      varSets: isVar ? sets : (pe?.variant ? prefill(state, pe.variant.name, !!ex.uni, opt, setCount(pe)) : null),
     };
   });
   const have = new Set(w.exercises.map((e) => e.name));
@@ -268,6 +271,54 @@ export function setsPerMuscle(state, fromKey, toKey) {
   for (const w of state.workouts) {
     if (w.date < fromKey || w.date > toKey) continue;
     for (const ex of w.exercises) out[ex.muscle] = (out[ex.muscle] || 0) + workingSets(ex).length;
+  }
+  return out;
+}
+
+// ---- Sätze pro Muskel und Ziel (z. B. Brust → „obere Brust“) ----
+// Ergebnis: { [muskel]: { n, t: Map(ziel klein → { label, n }) } }; Übungen ohne Ziel stehen unter '' („ohne Ziel“).
+function addSets(out, muscle, target, n) {
+  if (!muscle || !n) return;
+  const m = (out[muscle] ||= { n: 0, t: new Map() });
+  m.n += n;
+  const label = String(target || '').trim();
+  const k = label.toLowerCase();
+  const x = m.t.get(k) || { label, n: 0 };
+  x.n += n;
+  m.t.set(k, x);
+}
+
+/** Ziel je Übungsname (klein): aus den aktuellen (nicht archivierten) Trainings, auch Varianten, sonst aus der Übungsliste. */
+function targetIndex(state) {
+  const m = new Map();
+  const add = (name, target) => {
+    const k = String(name || '').trim().toLowerCase();
+    if (k && String(target || '').trim() && !m.has(k)) m.set(k, String(target).trim());
+  };
+  for (const p of state.plans || []) if (!p.archived) for (const e of p.ex || []) { add(e.name, e.target); add(e.variant?.name, e.variant?.target); }
+  for (const e of state.exLib || []) add(e.name, e.target);
+  return m;
+}
+
+/** Gemachte Arbeitssätze pro Muskel und Ziel zwischen zwei Tagen (Ziel: am Training gespeichert, sonst aus Plan/Übungsliste). */
+export function setsByTarget(state, fromKey, toKey) {
+  const idx = targetIndex(state);
+  const out = {};
+  for (const w of state.workouts) {
+    if (w.date < fromKey || w.date > toKey) continue;
+    // aktuelles Ziel aus Plan/Übungsliste zuerst (umbenannte Ziele zählen zusammen), sonst das beim Training gespeicherte
+    for (const ex of w.exercises) addSets(out, ex.muscle, idx.get(String(ex.name || '').trim().toLowerCase()) || ex.target || '', workingSets(ex).length);
+  }
+  return out;
+}
+
+/** Geplante Arbeitssätze pro Muskel und Ziel für einen Durchgang des Splits (ohne optionale Übungen). */
+export function splitSets(state, split) {
+  const plans = new Map((state.plans || []).map((p) => [p.id, p]));
+  const out = {};
+  for (const d of split?.days || []) {
+    if (d.kind !== 'train') continue;
+    for (const e of plans.get(d.planId)?.ex || []) if (!e.optional) addSets(out, e.muscle, e.target, setCount(e));
   }
   return out;
 }

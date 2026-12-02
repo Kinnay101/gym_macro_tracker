@@ -6,6 +6,8 @@ import { dayPlan, activeSplit, cyclePos, planShort, newPlan, newSplit, planMuscl
 import { sheetHead, seg } from '../ui.js';
 import { exCfg, libEntry, setLib, historyCount, reapplyHistory, targetList } from '../exercises.js';
 import { splitName } from './today.js';
+import { setCount, splitSets } from '../workout.js';
+import { muscleSets } from '../ui.js';
 import { plannedCardioList } from './cardioEdit.js';
 
 const MONDAY = '2026-11-23'; // irgendein Montag – für Wochentagsnamen
@@ -185,6 +187,7 @@ export function openSplit(ctx, id) {
 
 // ---------- Trainings-Editor ----------
 let planDraft = null; // { plan, isNew }
+let splitSetsDetails = false; // Karte „Sätze pro Muskel im Split“: Details je Ziel
 
 function planSheet(state) {
   const d = planDraft;
@@ -193,7 +196,7 @@ function planSheet(state) {
   const names = [...new Set([...state.plans.flatMap((x) => x.ex.map((e) => e.name)), ...state.workouts.flatMap((w) => w.exercises.map((e) => e.name))])].sort();
   const rows = p.ex.map((e, i) => `<div class="stack" style="gap:6px;padding:8px 0;border-bottom:1px solid var(--line)">
       <div class="row" style="gap:6px"><span class="tiny muted" style="width:22px">${i + 1}.</span>
-        <input class="input grow" data-in="pe-ex" data-f="name" data-i="${i}" value="${esc(e.name)}" list="ex-names" placeholder="${esc(t('plan.exName'))}">
+        <input class="input grow" data-in="pe-ex" data-f="name" data-i="${i}" value="${esc(e.name)}" data-combo="ex-names" data-combo-new="combo.newEx" autocomplete="off" placeholder="${esc(t('plan.exName'))}">
         <button class="icon-btn" data-act="pe-move" data-i="${i}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="↑">${icon(I.up)}</button>
         <button class="icon-btn" data-act="pe-move" data-i="${i}" data-v="1" ${i === p.ex.length - 1 ? 'disabled' : ''} aria-label="↓">${icon(I.down)}</button>
         <button class="icon-btn" data-act="pe-del" data-i="${i}" aria-label="${esc(t('common.delete'))}">${icon(I.trash)}</button></div>
@@ -201,7 +204,8 @@ function planSheet(state) {
         <select class="input" data-in="pe-ex" data-f="muscle" data-i="${i}" style="width:42%">${MUSCLES.map((m) => opt(m, t('m.' + m), e.muscle === m)).join('')}</select>
         <input class="input grow" data-in="pe-ex" data-f="target" data-i="${i}" data-combo="ex-targets" autocomplete="off" value="${esc(e.target ?? '')}" placeholder="${esc(t('plan.target'))}"></div>
       <div class="row" style="gap:6px 10px;padding-left:28px;flex-wrap:wrap">
-        <input class="input grow" style="flex:1 1 100%" data-in="pe-ex" data-f="variant" data-i="${i}" value="${esc(e.variant?.name ?? '')}" list="ex-names" placeholder="${esc(t('plan.variant'))}">
+        <input class="input grow" style="flex:1 1 100%" data-in="pe-ex" data-f="variant" data-i="${i}" value="${esc(e.variant?.name ?? '')}" data-combo="ex-names" data-combo-new="combo.newEx" autocomplete="off" placeholder="${esc(t('plan.variant'))}">
+        <label class="row tiny" style="gap:6px">${esc(t('plan.sets'))}<input class="input" style="width:48px;text-align:center;padding-left:4px;padding-right:4px" data-in="pe-ex" data-f="sets" data-i="${i}" inputmode="numeric" maxlength="2" value="${setCount(e)}" aria-label="${esc(t('plan.setsLong'))}"></label>
         <label class="row tiny" style="gap:4px"><input type="checkbox" data-in="pe-ex" data-f="optional" data-i="${i}" ${e.optional ? 'checked' : ''}>${esc(t('training.optional'))}</label>
         <label class="row tiny" style="gap:4px"><input type="checkbox" data-in="pe-ex" data-f="uni" data-i="${i}" ${e.uni ? 'checked' : ''}>${esc(t('plan.uni'))}</label></div>
       <div class="row" style="gap:6px;padding-left:28px">
@@ -410,9 +414,10 @@ export const actions = {
 
   // Trainings-Editor
   'plan-edit'(el, ctx) { openPlan(ctx, el.dataset.id); },
+  'ss-details'(el, ctx) { splitSetsDetails = !splitSetsDetails; ctx.render(); },
   'plan-new'(el, ctx) { openPlan(ctx, null); },
   'pe-add'(el, ctx) {
-    planDraft.plan.ex.push({ id: `${planDraft.plan.id}-${uid()}`, name: '', target: null, muscle: planDraft.plan.ex.at(-1)?.muscle || 'chest', variant: null, optional: false });
+    planDraft.plan.ex.push({ id: `${planDraft.plan.id}-${uid()}`, name: '', target: null, muscle: planDraft.plan.ex.at(-1)?.muscle || 'chest', variant: null, optional: false, sets: 3 });
     ctx.refreshSheet();
     const inputs = document.querySelectorAll('[data-in="pe-ex"][data-f="name"]');
     inputs[inputs.length - 1]?.focus();
@@ -485,6 +490,7 @@ export const inputs = {
     if (!e) return;
     const f = el.dataset.f;
     if (f === 'base') { e.base = parseNum(el.value); return; }
+    if (f === 'sets') { const n = parseInt(el.value, 10); e.sets = n >= 1 && n <= 20 ? n : 3; return; }
     if (f === 'variant') e.variant = el.value.trim() ? { ...(e.variant || {}), name: el.value, target: e.variant?.target ?? null, note: e.variant?.note ?? null } : null;
     else e[f] = el.value;
   },
@@ -544,8 +550,17 @@ export function manageCards(state) {
       <div class="meta">${esc(planMuscles(p).map((m) => t('m.' + m)).join(' · '))} · ${esc(t('training.exCount', { n: p.ex.length }))}</div></div>
       <button class="icon-btn" data-act="plan-edit" data-id="${esc(p.id)}" aria-label="${esc(t('plan.editTitle'))}">${icon(I.edit)}</button></div>`).join('');
   const cw = cardioPlanSummary(state);
+  // Sätze pro Muskel für einen Durchgang des aktuellen Splits (wie unter Fortschritt, mit Details je Ziel)
+  const act = liveSplits(state).find((sp) => sp.id === tr.activeSplit);
+  const ss = act ? splitSets(state, act) : {};
+  // Summe über den ganzen Split, egal wie viele Tage er hat (Nutzer 2.12.: nicht auf 7 Tage umrechnen)
+  const setsCard = Object.keys(ss).length ? `<section class="card tight"><h3>${esc(t('split.setsTitle'))}</h3>
+      <div class="tiny muted">${esc(t('split.setsHint', { name: splitName(act) }))}</div>
+      ${muscleSets(ss, { details: splitSetsDetails })}
+      <button class="link small" data-act="ss-details" aria-expanded="${splitSetsDetails}">${esc(t(splitSetsDetails ? 'progress.targetsHide' : 'progress.targetsShow'))}</button></section>` : '';
   return `<section class="card tight"><div class="card-head"><h3>${esc(t('split.title'))}</h3><button class="link small" data-act="split-new">+ ${esc(t('split.new'))}</button></div>
       <div class="list">${splits}</div></section>
+    ${setsCard}
     <section class="card tight"><div class="card-head"><h3>${esc(t('cardio.plan'))}</h3><button class="link small" data-act="cardio-plan">${esc(t('split.edit'))}</button></div>
       <div class="small ${cw ? '' : 'muted'}">${esc(cw || t('cardio.planNone'))}</div></section>
     <section class="card tight"><div class="card-head"><h3>${esc(t('training.plans'))}</h3><button class="link small" data-act="plan-new">+ ${esc(t('plan.newTitle'))}</button></div>

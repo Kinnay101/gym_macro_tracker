@@ -77,7 +77,7 @@ function formSheet(state) {
       <label class="field">${esc(t('common.date'))}<input class="input" type="date" id="m-date" value="${esc(date)}" max="${today()}"></label>
       <label class="field">${esc(t('body.weight'))} (kg)<input class="input" inputmode="decimal" id="m-weight" value="${esc(kg ?? '')}" placeholder="${esc(lastW ? t('measure.weightLast', { kg: num(lastW.kg, 1), date: shortDate(lastW.date) }) : '')}"></label>
       <label class="field">${esc(t('measure.bf'))} (%)<input class="input" inputmode="decimal" id="m-bf" value="${esc(v('bf'))}"></label>
-      <label class="field">${esc(t('measure.status'))}<input class="input" id="m-status" list="m-status-list" value="${esc(status)}" placeholder="${esc(t('measure.statusPh'))}"></label>
+      <label class="field">${esc(t('measure.status'))}<input class="input" id="m-status" data-combo="m-status-list" data-combo-new="combo.newText" autocomplete="off" value="${esc(status)}" placeholder="${esc(t('measure.statusPh'))}"></label>
     </div>
     <datalist id="m-status-list">${STATUS_SUGGESTIONS.map((s) => `<option value="${esc(s)}">`).join('')}</datalist>
     <div class="row tiny muted" style="gap:8px"><span class="grow">${esc(t('measure.inCm'))}</span><span style="width:84px;text-align:center">${esc(t('measure.left'))}</span><span style="width:84px;text-align:center">${esc(t('measure.right'))}</span></div>

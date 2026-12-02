@@ -1,11 +1,11 @@
 // Fortschritt: 1RM-Verlauf, Bestwerte, Sätze pro Muskel; Umschalter zu Freunde & Rangliste. Der Kalender (calendar) wird von der Trainingsseite angezeigt.
 import { esc, num, today, addDays, parseKey, dayKey, daysBetween, icon, I, weekStart } from '../util.js';
 import { t, monthName, shortDate, weekdayHeaders, longDate, weekdayShort, dayMonth } from '../i18n.js';
-import { historyFor, bestFor, setsPerMuscle, trackOf, isUniTrack, trackBase, volume } from '../workout.js';
+import { historyFor, bestFor, setsByTarget, trackOf, isUniTrack, trackBase, volume } from '../workout.js';
 import { allExercises } from '../exercises.js';
 import { goals, sumEntries, dayEntries, kcalToKj } from '../nutrition.js';
 import { MUSCLES, dayPlan, planShort } from '../plan.js';
-import { header, seg, lineChart, barChart, trackLabel, energy, sheetHead } from '../ui.js';
+import { header, seg, lineChart, barChart, trackLabel, energy, sheetHead, muscleSets } from '../ui.js';
 import * as friendsView from './friends.js';
 import { healthWorkoutsBetween } from '../health.js';
 import * as daySheet from './daySheet.js';
@@ -15,6 +15,8 @@ let exName = null;
 let monthOffset = 0;
 let meTab = 'strength'; // Fortschritt → Ich: 'strength' | 'body' (Prüfbericht D4)
 let allPrs = false; // „Alle anzeigen“ bei den Bestwerten (Prüfbericht B7)
+let spmDetails = false; // Sätze pro Muskel: Details je Ziel aufgeklappt
+let daysYear = null; // Jahr der Karte „Trainingstage“ (null = aktuelles Jahr)
 const PR_SHOWN = 6;
 
 function exerciseNames(state) {
@@ -127,13 +129,16 @@ function bodyStats(state) {
       <div class="tiny muted">${esc(t('progress.kcalHint', { goal: energy(state, g.kcal) }))}</div>`;
   } else kcal = `<div class="small muted">${esc(t('progress.needDiary'))}</div>`;
 
-  // Tage nach Plan (letzte 28 Tage ohne heute, erst ab Planbeginn)
+  // Tage nach Plan im gewählten Jahr (ohne heute, erst ab Planbeginn); Pfeile blättern bis zum ersten Jahr mit Daten
   const start = state.training?.anchor?.date || key;
+  const thisYear = Number(key.slice(0, 4));
+  const firstYear = Math.min(thisYear, Number(start.slice(0, 4)), ...state.workouts.map((w) => Number(w.date.slice(0, 4))).filter(Boolean));
+  const year = Math.max(firstYear, Math.min(thisYear, daysYear ?? thisYear));
   const c = { trained: 0, missed: 0, rest: 0, sick: 0 };
   const doneDays = new Set(state.workouts.map((w) => w.date));
-  for (let i = 28; i >= 1; i--) {
-    const d = addDays(key, -i);
-    if (d < start) continue;
+  const yEnd = year < thisYear ? `${year}-12-31` : addDays(key, -1);
+  for (let d = `${year}-01-01`; d <= yEnd; d = addDays(d, 1)) {
+    if (d < start && !doneDays.has(d)) continue;
     if (doneDays.has(d)) { c.trained++; continue; }
     const p = dayPlan(state, d);
     if (p.sick) c.sick++;
@@ -147,7 +152,9 @@ function bodyStats(state) {
   return `<section class="card tight"><h3>${esc(t('progress.weightTrend'))}</h3>${weight}</section>
     <section class="card tight"><h3>${esc(t('progress.kcalWeek'))}</h3>${kcal}</section>
     ${activityCard(state)}
-    <section class="card tight"><h3>${esc(t('progress.daysTitle'))}</h3>${days}</section>`;
+    <section class="card tight"><div class="card-head"><h3>${esc(t('progress.daysYear', { y: year }))}</h3>
+      <div class="row" style="gap:6px"><button class="icon-btn" data-act="days-year" data-v="-1" ${year <= firstYear ? 'disabled' : ''} aria-label="${esc(t('common.prev'))}">${icon(I.back)}</button>
+      <button class="icon-btn" data-act="days-year" data-v="1" ${year >= thisYear ? 'disabled' : ''} aria-label="${esc(t('common.next'))}">${icon(I.chevron)}</button></div></div>${days}</section>`;
 }
 
 // ---- Aktivität & Schlaf aus Apple Health / Health Connect (Feedback Janis: Schritt-Verlauf der letzten Tage) ----
@@ -214,13 +221,13 @@ function strength(state) {
     ? `<button class="link small" data-act="prs-all" style="margin-top:6px">${esc(allPrs ? t('progress.prsLess') : t('progress.prsAll', { n: allPr.length }))}</button>` : '';
 
   const key = today();
-  const spm = setsPerMuscle(state, addDays(key, -6), key);
-  const maxSets = Math.max(10, ...Object.values(spm));
+  const spm = setsByTarget(state, addDays(key, -6), key);
 
   // Reihenfolge nach Vorschlag Janis (Feedback 27.11.): Sätze pro Muskel, Volumen, 1RM, Bestwerte
   return `
     <section class="card tight"><div class="card-head"><h3>${esc(t('progress.setsPerMuscle'))}</h3><span class="tiny muted">${esc(t('progress.last7'))}</span></div>
-      ${MUSCLES.map((m) => `<div class="bar-row"><div class="top"><span>${esc(t('m.' + m))}</span><span class="muted">${num(spm[m] || 0)}</span></div><div class="bar"><i style="width:${((spm[m] || 0) / maxSets) * 100}%;background:var(--accent)"></i></div></div>`).join('')}
+      ${muscleSets(spm, { details: spmDetails })}
+      <button class="link small" data-act="spm-details" aria-expanded="${spmDetails}">${esc(t(spmDetails ? 'progress.targetsHide' : 'progress.targetsShow'))}</button>
     </section>
     ${volumeCards(state)}
     <section class="card"><h3>${esc(t('progress.e1rm'))}</h3>${chart}</section>
@@ -333,6 +340,8 @@ export const actions = {
   ...friendsView.actions,
   ...daySheet.actions,
   'prs-all'(el, ctx) { allPrs = !allPrs; ctx.render(); },
+  'spm-details'(el, ctx) { spmDetails = !spmDetails; ctx.render(); },
+  'days-year'(el, ctx) { daysYear = Math.min(new Date().getFullYear(), (daysYear ?? new Date().getFullYear()) + Number(el.dataset.v)); ctx.render(); },
   'me-tab'(el, ctx) { meTab = el.dataset.v; ctx.render(); },
   'act-metric'(el, ctx) { actMetric = el.dataset.v; ctx.render(); },
   'ex-pick'(el, ctx) {

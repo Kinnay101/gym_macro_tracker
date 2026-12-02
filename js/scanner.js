@@ -37,6 +37,70 @@ export async function decodeImageData(imageData) {
 }
 
 /**
+ * Kamera-Steuerung (Feedback Janis, Galaxy S24+: Scanner stellt teils nicht scharf).
+ * - Schärfe: Manche Android-Kameras/WebViews starten mit festem Fokus → Dauer-Autofokus, wenn die Kamera es kann.
+ *   Antippen des Bilds stellt an dieser Stelle scharf (danach wieder Dauer-Fokus).
+ * - Linse: Handys mit mehreren Kameras hinten (Haupt, Ultraweitwinkel ohne Autofokus, Tele erst ab ~50 cm scharf) geben
+ *   bei „Rückkamera“ nicht immer die Hauptkamera. Android: Hauptkamera = „camera2 0“ bevorzugen. Knopf „Linse“ wechselt
+ *   reihum; die gewählte Linse merkt sich dieses Gerät.
+ * - Licht: Taschenlampe, wenn die Kamera sie anbietet.
+ * iPhone/Safari kennt Fokus/Licht-Einstellungen nicht – dort fokussiert die Kamera selbst; die Knöpfe fehlen dann.
+ */
+const CAM_KEY = 'gmt-scan-cam';
+const camNo = (label) => { const m = /camera2 (\d+)/.exec(label || ''); return m ? Number(m[1]) : 99; };
+const savedCam = () => { try { return localStorage.getItem(CAM_KEY); } catch { return null; } };
+const saveCam = (id) => { try { localStorage.setItem(CAM_KEY, id); } catch { /* egal */ } };
+const camConstraints = (deviceId) => ({
+  // Full HD: mehr Bildpunkte für den Barcode, wenn man das Handy weiter weg hält (nah stellen viele Kameras nicht scharf)
+  video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }), width: { ideal: 1920 }, height: { ideal: 1080 } },
+  audio: false,
+});
+/** Kameras auf der Rückseite (Beschriftung erst nach der Erlaubnis lesbar), Android nach Nummer sortiert. */
+async function backCameras() {
+  try {
+    const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && d.deviceId);
+    return all.filter((d) => /back|rear|environment|rück/i.test(d.label)).sort((a, b) => camNo(a.label) - camNo(b.label));
+  } catch {
+    return [];
+  }
+}
+
+function cameraControl(root, video) {
+  let track = null;
+  let caps = {};
+  let back = null;
+  let torch = false;
+  const modes = () => caps.focusMode || [];
+  const continuous = () => { if (modes().includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); };
+  const torchBtn = root.querySelector('[data-scan="torch"]');
+  const showTorch = () => { torchBtn.hidden = !caps.torch; torchBtn.setAttribute('aria-pressed', String(torch)); };
+  torchBtn.onclick = () => {
+    torch = !torch;
+    track?.applyConstraints({ advanced: [{ torch }] }).catch(() => { torch = false; });
+    showTorch();
+  };
+  root.addEventListener('click', (e) => {
+    if (!track || e.target.closest('button, form, input')) return;
+    const poi = 'pointsOfInterest' in caps;
+    if (!modes().includes('single-shot') && !poi) return;
+    const r = video.getBoundingClientRect();
+    const p = { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+    track.applyConstraints({ advanced: [{ ...(modes().includes('single-shot') ? { focusMode: 'single-shot' } : {}), ...(poi ? { pointsOfInterest: [p] } : {}) }] }).catch(() => {});
+    clearTimeout(back);
+    back = setTimeout(continuous, 2500);
+  });
+  return {
+    set(tr) {
+      track = tr;
+      caps = tr?.getCapabilities?.() || {};
+      torch = false;
+      continuous();
+      showTorch();
+    },
+  };
+}
+
+/**
  * Öffnet den Scanner als Vollbild. onCode(code) wird mit dem erkannten Barcode aufgerufen.
  * Unten gibt es immer ein Feld zum Eintippen (falls keine Kamera oder Barcode schlecht lesbar).
  */
@@ -46,7 +110,10 @@ export function openScanner(onCode) {
   root.innerHTML = `
     <video playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
     <div class="scan-frame" aria-hidden="true"></div>
-    <div class="scan-top"><span>${esc(t('scan.title'))}</span><button class="icon-btn" data-scan="close" aria-label="${esc(t('common.close'))}">${icon(I.x)}</button></div>
+    <div class="scan-top"><span class="grow">${esc(t('scan.title'))}</span>
+      <button class="btn sm scan-lens" data-scan="lens" hidden></button>
+      <button class="icon-btn" data-scan="torch" hidden aria-pressed="false" aria-label="${esc(t('scan.torch'))}">${icon('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>')}</button>
+      <button class="icon-btn" data-scan="close" aria-label="${esc(t('common.close'))}">${icon(I.x)}</button></div>
     <div class="scan-bottom">
       <div class="scan-msg small" role="status">${esc(t('scan.starting'))}</div>
       <form class="row" data-scan="form"><input class="input grow" inputmode="numeric" pattern="[0-9]*" placeholder="${esc(t('scan.manualPh'))}" aria-label="${esc(t('scan.manualPh'))}"><button class="btn primary">${esc(t('common.ok'))}</button></form>
@@ -80,15 +147,64 @@ export function openScanner(onCode) {
 
   (async () => {
     if (!navigator.mediaDevices?.getUserMedia) { msg.textContent = t('scan.noCamera'); return; }
+    const saved = savedCam();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia(camConstraints(saved)).catch((e) => {
+        if (saved && e.name !== 'NotAllowedError') return navigator.mediaDevices.getUserMedia(camConstraints(null)); // gemerkte Linse gibt es nicht mehr
+        throw e;
+      });
     } catch (e) {
       msg.textContent = e.name === 'NotAllowedError' ? t('scan.denied') : t('scan.noCamera');
       return;
     }
     if (stopped) { stream.getTracks().forEach((tr) => tr.stop()); return; }
-    video.srcObject = stream;
-    await video.play().catch(() => {});
+    const cam = cameraControl(root, video);
+    const curId = () => stream?.getVideoTracks()[0]?.getSettings?.().deviceId || null;
+    const show = async () => {
+      cam.set(stream.getVideoTracks()[0]);
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+    };
+    await show();
+    // Linse wechseln: alte Kamera zuerst freigeben (viele Handys können nur eine gleichzeitig öffnen)
+    let switching = false;
+    const switchTo = async (id) => {
+      if (switching || stopped) return;
+      switching = true;
+      const old = stream;
+      try {
+        old.getTracks().forEach((tr) => tr.stop());
+        stream = await navigator.mediaDevices.getUserMedia(camConstraints(id));
+        if (stopped) { stream.getTracks().forEach((tr) => tr.stop()); return; }
+        await show();
+      } catch (e) {
+        console.warn('Kamera wechseln', e);
+        stream = await navigator.mediaDevices.getUserMedia(camConstraints(null)).catch(() => null);
+        if (stream) await show();
+      } finally {
+        switching = false;
+        lensLabel();
+      }
+    };
+    const cams = await backCameras();
+    const lensBtn = root.querySelector('[data-scan="lens"]');
+    const lensLabel = () => {
+      const i = cams.findIndex((c) => c.deviceId === curId());
+      lensBtn.textContent = t('scan.lens', { i: i >= 0 ? i + 1 : 1, n: cams.length });
+    };
+    if (cams.length > 1) {
+      lensBtn.hidden = false;
+      lensLabel();
+      lensBtn.onclick = () => {
+        const i = cams.findIndex((c) => c.deviceId === curId());
+        const next = cams[(i + 1) % cams.length];
+        saveCam(next.deviceId);
+        switchTo(next.deviceId);
+      };
+      // Noch nichts gewählt: auf Android die Hauptkamera („camera2 0“) nehmen, falls „Rückkamera“ eine andere gab
+      const main = cams.find((c) => camNo(c.label) === 0);
+      if (!saved && main && main.deviceId !== curId()) await switchTo(main.deviceId);
+    }
     const native = await nativeDetector();
     if (!native) {
       msg.textContent = t('scan.loading');

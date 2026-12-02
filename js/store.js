@@ -1,7 +1,47 @@
 // Datenspeicher. Vorerst nur lokal im Browser (localStorage).
 // Später kommt hier der Sync mit Supabase dazu – der Rest der App spricht nur mit diesem Modul.
 import { uid } from './util.js';
-import { defaultPlans, ensureTraining } from './plan.js';
+import { defaultPlans, ensureTraining, refFor, cyclePos } from './plan.js';
+
+/**
+ * Ab diesem Tag zählen Daten (Wunsch Nutzer 2.12.2026: erster echter Eintrag am 22.11.2026). Alles mit Datum davor –
+ * Test-Einträge, alte Health-Importe, Plan-Stand – wird bei jedem Laden und jeder Änderung entfernt; der Sync löscht es
+ * dann auch im Konto. Der Plan beginnt frühestens an diesem Tag (gleiche Position im Split wie vorher).
+ */
+export const DATA_START = '2026-11-22';
+// Demo-Daten der lokalen Vorschau (js/devDemo.js, 12 Wochen Verlauf) bleiben – nur auf localhost mit aktivem Demo-Modus
+const demoMode = () => { try { return /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !!localStorage.getItem('gmt-demo'); } catch { return false; } };
+function purgeOld(d) {
+  if (demoMode()) return false;
+  const old =(k) => typeof k === 'string' && /^\d{4}-\d\d-\d\d/.test(k) && k.slice(0, 10) < DATA_START;
+  let n = 0;
+  for (const k of ['diary', 'dayChoice', 'plannedCardio', 'sickDays', 'healthDays', 'healthSleep']) {
+    for (const date of Object.keys(d[k] || {})) if (old(date)) { delete d[k][date]; n++; }
+  }
+  for (const k of ['weights', 'measures', 'workouts', 'cardio']) {
+    const list = d[k] || [];
+    const keep = list.filter((x) => !old(x?.date));
+    if (keep.length !== list.length) { n += list.length - keep.length; d[k] = keep; }
+  }
+  for (const [id, w] of Object.entries(d.healthWorkouts || {})) if (old(w?.date)) { delete d.healthWorkouts[id]; n++; }
+  const tr = d.training;
+  if (tr) {
+    // Anker auf den Starttag legen – mit der Position und dem Split, die an diesem Tag galten (vor dem Entfernen berechnen)
+    if (tr.anchor?.date && old(tr.anchor.date)) {
+      const ref = refFor(d, DATA_START);
+      tr.anchor = { ...tr.anchor, date: DATA_START, index: cyclePos(d, DATA_START), splitId: ref.splitId || tr.anchor.splitId || tr.activeSplit };
+      n++;
+    }
+    const restarts = (tr.restarts || []).filter((r) => !old(r.date));
+    if (restarts.length !== (tr.restarts || []).length) { tr.restarts = restarts; n++; }
+    const shifts = (tr.shifts || []).filter((s) => !old(s));
+    if (shifts.length !== (tr.shifts || []).length) { tr.shifts = shifts; n++; }
+    const weekly = (tr.weeklyCardio || []).filter((w) => !(w.until && w.until <= DATA_START));
+    if (weekly.length !== (tr.weeklyCardio || []).length) { tr.weeklyCardio = weekly; n++; }
+  }
+  return n > 0;
+}
+export { purgeOld as _purgeOld }; // für Tests
 
 const KEY = 'gmt-data-v1';
 const listeners = new Set();
@@ -74,6 +114,7 @@ function migrate(d) {
     const { arm, ...rest } = m;
     return { biceps: arm, ...rest };
   });
+  purgeOld(out);
   return out;
 }
 
@@ -92,11 +133,24 @@ export function onSave(fn) { saveListeners.add(fn); return () => saveListeners.d
 
 export function get() { return data; }
 
-/** Ändert Daten, speichert und meldet allen Ansichten die Änderung. */
-export function update(fn, { silent = false } = {}) {
+/**
+ * Ändert Daten, speichert und meldet allen Ansichten die Änderung. `raw`: Daten vor DATA_START nicht gleich entfernen
+ * (nur der Sync beim Übernehmen: er merkt sich die Dokumente als abgeglichen, purgeNow() löscht sie danach – so geht
+ * die Löschung auch ins Konto).
+ */
+export function update(fn, { silent = false, raw = false } = {}) {
   fn(data);
+  if (!raw) purgeOld(data);
   save();
   if (!silent) listeners.forEach((l) => l());
+}
+
+/** Daten vor DATA_START entfernen (nach dem Herunterladen); speichert nur, wenn sich etwas geändert hat. */
+export function purgeNow() {
+  if (!purgeOld(data)) return false;
+  save();
+  listeners.forEach((l) => l());
+  return true;
 }
 
 export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
