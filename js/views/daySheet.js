@@ -89,7 +89,7 @@ function sheet(state) {
   if (h.exerciseMin != null) tiles.push(tile(t('health.exercise'), `${num(h.exerciseMin)} min`));
   if (night) tiles.push(tile(t('health.sleep'), hm(night.minutes), night.deep || night.rem ? `${t('health.deep')} ${hm(night.deep)} · REM ${hm(night.rem)}` : ''));
   if (weight) tiles.push(tile(t('body.weight'), `${num(weight.kg, 1)} kg`, weight.source === 'health' ? healthSourceName() : ''));
-  if (bf != null) tiles.push(tile(t('measure.bf'), `${num(bf, 1)} %`));
+  if (bf != null) tiles.push(tile(t('measure.bf'), `${num(bf, 1)}%`));
   if (tiles.length) parts.push(`<section class="card tight"><h3>${esc(t('day.body'))}</h3><div class="grid3">${tiles.join('')}</div></section>`);
 
   if (future) return `${head}${planCard}`;

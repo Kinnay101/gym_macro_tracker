@@ -2,7 +2,7 @@
 // Übungen verschieben (nur für dieses Training), Aufwärmsätze, PRs, Cardio anhängen
 import { esc, num, icon, I, parseNum, e1rm } from '../util.js';
 import { t, targetText, shortDate } from '../i18n.js';
-import { current, blankSet, blankDrop, lastSetsFor, bestFor, finishWorkout, finishEdit, workingSets, setE1rm, refillFor, UNI, liveSet, extraExercise, isUniSet, uniState, setUni } from '../workout.js';
+import { current, blankSet, blankDrop, lastSetsFor, bestFor, finishWorkout, finishEdit, workingSets, setE1rm, refillFor, UNI, liveSet, ruleOf, extraExercise, isUniSet, uniState, setUni } from '../workout.js';
 import { sheetHead, seg } from '../ui.js';
 import { CARDIO_TYPES } from './training.js';
 import * as exLib from './exLib.js';
@@ -73,8 +73,9 @@ function setInputs(i, s, { uni, wide, ex, drop = null }) {
   const ids = `data-ex="${i}" data-set="${esc(s.id)}"${drop ? ` data-drop="${esc(drop.id)}"` : ''}`;
   const v = drop || s;
   const f = (name) => (drop ? 'd' + name : name);
-  const kgPh = !drop && ex.x2 ? t('ex.kgSide') : 'kg';
-  return `<input class="input num" inputmode="decimal" enterkeyhint="next" data-in="${f('kg')}" ${ids} value="${v.kg ?? ''}" placeholder="${esc(kgPh)}" aria-label="${esc(drop ? t('active.dropKg') : ex.x2 ? t('ex.x2Toggle') : 'kg')}">
+  const x2 = !!ruleOf(ex).x2;
+  const kgPh = !drop && x2 ? t('ex.kgSide') : 'kg';
+  return `<input class="input num" inputmode="decimal" enterkeyhint="next" data-in="${f('kg')}" ${ids} value="${v.kg ?? ''}" placeholder="${esc(kgPh)}" aria-label="${esc(drop ? t('active.dropKg') : x2 ? t('ex.x2Toggle') : 'kg')}">
     ${uni
     ? `<input class="input num" inputmode="numeric" enterkeyhint="next" data-in="${f('reps')}" ${ids} value="${v.reps ?? ''}" placeholder="${esc(drop ? 'L' : s.ph?.reps ?? 'L')}" aria-label="${esc(t('active.repsLeft'))}">
     <input class="input num" inputmode="numeric" enterkeyhint="next" data-in="${f('repsR')}" ${ids} value="${v.repsR ?? ''}" placeholder="${esc(drop ? 'R' : s.ph?.repsR ?? 'R')}" aria-label="${esc(t('active.repsRight'))}">`
@@ -116,19 +117,19 @@ function exCard(state, ex, i, count) {
       <button class="check" data-act="check" data-ex="${i}" data-set="${esc(s.id)}" aria-pressed="${!!s.done}" aria-label="${esc(t('active.check'))}">${icon(I.check)}</button></div>${drops}`;
   }).join('');
   const best = forType(mixState === 'all')?.best;
+  const rule = ruleOf(ex); // Variante: eigene Einstellungen, nicht die der Hauptübung
   return `<section class="card tight ex-card">
     <div class="row between" style="align-items:flex-start"><div class="grow"><h3>${esc(c.name)}</h3>
-      <div class="meta small muted">${mixState === 'all' ? `<span class="tag accent">${esc(t('active.uniShort'))}</span> ` : mixState === 'mixed' ? `<span class="tag accent">${esc(t('active.uniMixed'))}</span> ` : ''}${ex.extra ? `<span class="tag">${esc(t('active.extra'))}</span> ` : ''}${c.target ? `${esc(targetText(c.target))} · ` : ''}${esc(t('m.' + ex.muscle))}${c.note ? ` · ${esc(c.note)}` : ''}</div>
+      <div class="meta small muted">${ex.useVar && ex.variant ? `<span class="tag accent">${esc(t('training.variant'))}</span> ` : ''}${mixState === 'all' ? `<span class="tag accent">${esc(t('active.uniShort'))}</span> ` : mixState === 'mixed' ? `<span class="tag accent">${esc(t('active.uniMixed'))}</span> ` : ''}${ex.extra ? `<span class="tag">${esc(t('active.extra'))}</span> ` : ''}${c.target ? `${esc(targetText(c.target))} · ` : ''}${esc(t('m.' + ex.muscle))}${c.note ? ` · ${esc(c.note)}` : ''}</div>
       <div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap">
-        <button class="mini-pill" data-act="x2" data-ex="${i}" aria-pressed="${!!ex.x2}" title="${esc(t('ex.x2Toggle'))}">${esc(ex.x2 ? t('ex.x2Tag') : '×2')}</button>
-        ${ex.base > 0 ? `<span class="tag">${esc(t('ex.baseTag', { kg: num(ex.base, 2) }))}</span>` : ''}</div>
+        <button class="mini-pill" data-act="x2" data-ex="${i}" aria-pressed="${!!rule.x2}" title="${esc(t('ex.x2Toggle'))}">${esc(rule.x2 ? t('ex.x2Tag') : '×2')}</button>
+        ${rule.base > 0 || rule.baseStd > 0 ? `<button class="mini-pill" data-act="base-open" data-ex="${i}" aria-pressed="${rule.baseStd != null && (rule.base || 0) !== rule.baseStd}" title="${esc(t('active.baseTitle'))}">${esc(t('ex.baseTag', { kg: num(rule.base || 0, 2) }))}</button>` : ''}</div>
       <div class="tiny muted" style="margin-top:2px">${best ? esc(t('active.best', { v: num(best.e1rm, 1) })) : esc(t('active.firstTime'))}</div></div>
       <div class="row" style="gap:6px">
         ${ex.variant ? `<button class="icon-btn" data-act="swap" data-ex="${i}" aria-label="${esc(t('active.swap', { name: ex.useVar ? ex.name : ex.variant.name }))}" title="${esc(ex.useVar ? ex.name : ex.variant.name)}">${icon(I.swap)}</button>` : ''}
         ${moveBtns(i, count)}
         <button class="icon-btn" data-act="skip" data-ex="${i}" aria-label="${esc(t('active.skip'))}" title="${esc(t('active.skip'))}">${icon(I.x)}</button>
       </div></div>
-    ${ex.useVar ? `<div class="tiny"><span class="tag accent">${esc(t('training.variant'))}</span> ${esc(t('active.insteadOf', { name: ex.name }))}</div>` : ''}
     <div class="set-head ${wide ? 'uni' : ''}"><span>${esc(t('active.set'))}</span><span style="text-align:center">${esc(t('active.last'))}</span><span style="text-align:center">kg</span>${wide
       ? `<span style="text-align:center">${esc(t('active.repsLeftShort'))}</span><span style="text-align:center">${esc(t('active.repsRightShort'))}</span>`
       : `<span style="text-align:center">${esc(t('active.reps'))}</span>`}<span class="uni-cell"><button class="uni-pill" data-act="uni" data-ex="${i}" aria-pressed="${mixState === 'all' ? 'true' : mixState === 'mixed' ? 'mixed' : 'false'}" aria-label="${esc(t('active.uni'))}" title="${esc(t('active.uni'))}">L/R</button></span></div>
@@ -160,6 +161,28 @@ function menuSheet(state) {
     <button class="btn block" data-act="toggle-warmup">${esc(s.warmup ? t('active.makeWork') : t('active.makeWarmup'))}</button>
     <div class="tiny muted">${esc(t('active.warmupHint'))}</div>
     <button class="btn block danger" data-act="remove-set">${icon(I.trash)} ${esc(t('active.removeSet'))}</button>`;
+}
+
+// Grundgewicht nur für dieses Training ändern (Wunsch Nutzer 5.12.: z. B. ausnahmsweise kleine statt grosse EZ-Stange).
+// `baseStd` merkt sich den Wert aus der Übungsliste, damit man zurück kann.
+let baseFor = null; // Index der Übung
+const BASE_PRESETS = [['bar', 20], ['ezBig', 14], ['ezSmall', 7]];
+/** Regel-Objekt, das geändert wird: Hauptübung selbst oder `varRule` der Variante. */
+const ruleTarget = (ex) => (ex.useVar && ex.variant ? (ex.varRule ||= {}) : ex);
+
+function baseSheet(state) {
+  const ex = sess(state)?.exercises[baseFor];
+  if (!ex) return null;
+  const r = ruleOf(ex);
+  const cur = r.base > 0 ? r.base : 0;
+  const std = r.baseStd ?? cur;
+  const chips = BASE_PRESETS.map(([k, v]) => [v, t('active.base.' + k, { kg: num(v) })]);
+  if (std > 0 && !BASE_PRESETS.some(([, v]) => v === std)) chips.unshift([std, t('active.base.std', { kg: num(std, 2) })]);
+  return `${sheetHead(t('active.baseTitle'))}
+    <div class="tiny muted">${esc(t('active.baseHint', { kg: num(std, 2) }))}</div>
+    <div class="chips">${chips.map(([v, label]) => `<button class="chip" data-act="base-set" data-v="${v}" aria-pressed="${cur === v}">${esc(label)}</button>`).join('')}</div>
+    <label class="field">${esc(t('active.base.other'))}<input class="input" id="base-kg" inputmode="decimal" value="${cur ? num(cur, 2) : ''}" placeholder="0"></label>
+    <button class="btn primary block" data-act="base-set">${esc(t('common.save'))}</button>`;
 }
 
 function finishSheet(state) {
@@ -306,7 +329,24 @@ export const actions = {
     withEx(ctx, i, (x) => { x.skipped = !x.skipped; });
   },
   // Gewicht pro Seite (×2) für diese Übung in diesem Training an/aus – z. B. Kabelzug mal mit einer, mal mit zwei Rollen
-  x2(el, ctx) { withEx(ctx, +el.dataset.ex, (ex) => { if (ex.x2) delete ex.x2; else ex.x2 = true; }); },
+  x2(el, ctx) {
+    withEx(ctx, +el.dataset.ex, (ex) => {
+      const r = ruleTarget(ex); // Variante hat eigene Einstellungen
+      if (r.x2) delete r.x2; else r.x2 = true;
+    });
+  },
+  'base-open'(el, ctx) { baseFor = +el.dataset.ex; ctx.openSheet(baseSheet); },
+  // Chip (data-v) oder Feld „Anderes Gewicht“ → gilt nur für dieses Training
+  'base-set'(el, ctx) {
+    const v = el.dataset.v != null ? Number(el.dataset.v) : parseNum(document.getElementById('base-kg')?.value);
+    if (v != null && (v < 0 || v > 100)) { ctx.toast(t('active.base.err')); return; }
+    withEx(ctx, baseFor, (ex) => {
+      const r = ruleTarget(ex);
+      if (r.baseStd == null) r.baseStd = r.base > 0 ? r.base : 0;
+      if (v > 0) r.base = v; else delete r.base;
+    });
+    ctx.closeSheet();
+  },
   'add-ex'(el, ctx) {
     const editing = mode === 'edit';
     exLib.openPicker(ctx, (name, muscle) => {

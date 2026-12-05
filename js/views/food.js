@@ -92,7 +92,7 @@ function fatSplit(tot, g) {
       ${tot.f > g.f ? `<span class="fat-mark goal" style="left:${w(g.f)}"></span>` : ''}
     </div>
     <div class="fat-legend small">
-      <span>${sw('s')}<b style="${over ? 'color:var(--warn)' : ''}">${num(sat, 1)} g</b> ${esc(t('n.sfaShort'))}${pct != null ? ` (${pct} %)` : ''}</span>
+      <span>${sw('s')}<b style="${over ? 'color:var(--warn)' : ''}">${num(sat, 1)} g</b> ${esc(t('n.sfaShort'))}${pct != null ? ` (${pct}%)` : ''}</span>
       <span>${sw('u')}<b>${num(unsat, 1)} g</b> ${esc(t('n.unsatShort'))}</span>
       ${unknown > 0.05 ? `<span>${sw('x')}<b>${num(unknown, 1)} g</b> ${esc(t('food.fatUnknown'))}</span>` : ''}
       <span>${sw('free')}<b>${num(free, 1)} g</b> ${esc(t('food.fatFree'))}</span>

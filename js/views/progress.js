@@ -251,6 +251,9 @@ function calEnv(state) {
   };
 }
 
+// Ruhetag: Mond als SVG statt Emoji (Wunsch Nutzer 5.12.: kein Emoji, sieht überall gleich aus)
+const REST_ICON = icon(I.moon, 'icon rest-ico');
+
 /** Eine Kalender-Kachel: Tag, Kürzel (P1 …), Zustand (erledigt, geplant, verpasst, Ruhetag, krank, heute), Cardio-Punkt. */
 function calCell(state, k, env) {
   const { nowKey, plans, strength, cardio, planStart } = env;
@@ -259,16 +262,17 @@ function calCell(state, k, env) {
   let cls = 'c';
   let label = '';
   let planned = false;
+  let rest = false;
   if (w) { cls += ' k'; label = planShort(plans[w.planId]); }
   else if (p?.sick) { cls += ' sick'; label = '🤒'; }
   else if (p && (k >= nowKey || k >= planStart)) {
     if (p.shifted) { cls += ' rest'; label = '↷'; }
     else if (p.kind === 'train') { cls += k < nowKey ? ' miss' : ' plan'; label = planShort(plans[p.planId]); planned = k >= nowKey; }
-    else cls += ' rest';
+    else { cls += ' rest'; rest = true; } // Wunsch Nutzer 4.12.: Ruhetag nicht einfach leer
   }
   if (k === nowKey) cls += ' today';
   const dot = cardio.has(k) ? '<i class="dot"></i>' : p && k >= nowKey && p.cardio.length ? '<i class="dot plan"></i>' : '';
-  const html = `<button type="button" class="${cls}" data-act="day-open" data-d="${k}" aria-label="${esc(longDate(k))}${label && label !== '🤒' ? ' · ' + esc(label) : ''}"><span>${parseKey(k).getDate()}</span>${label ? `<small>${esc(label)}</small>` : ''}${dot}</button>`;
+  const html = `<button type="button" class="${cls}" data-act="day-open" data-d="${k}" aria-label="${esc(longDate(k))}${rest ? ' · ' + esc(t('plan.rest')) : label && label !== '🤒' ? ' · ' + esc(label) : ''}"><span>${parseKey(k).getDate()}</span>${label ? `<small>${esc(label)}</small>` : rest ? REST_ICON : ''}${dot}</button>`;
   return { html, trained: !!w, planned };
 }
 
@@ -307,7 +311,7 @@ export function calendar(state) {
     <div class="cal">${weekdayHeaders().map((h) => `<span class="h">${esc(h)}</span>`).join('')}${cells.join('')}</div>
     <div class="cal-legend tiny muted">
       <span><i class="lg k"></i>${esc(t('progress.strength'))}</span><span><i class="lg plan"></i>${esc(t('progress.legendPlan'))}</span>
-      <span><i class="lg miss"></i>${esc(t('progress.legendMissed'))}</span><span><i class="lgdot"></i>${esc(t('progress.cardio'))}</span><span><i class="lgdot plan"></i>${esc(t('progress.legendCardioPlan'))}</span><span><i class="lg sick"></i>${esc(t('progress.legendSick'))}</span>
+      <span><i class="lg miss"></i>${esc(t('progress.legendMissed'))}</span><span><i class="lgdot"></i>${esc(t('progress.cardio'))}</span><span><i class="lgdot plan"></i>${esc(t('progress.legendCardioPlan'))}</span><span><i class="lg sick"></i>${esc(t('progress.legendSick'))}</span><span>${REST_ICON}${esc(t('progress.legendRest'))}</span>
     </div>
   </section>`;
 }

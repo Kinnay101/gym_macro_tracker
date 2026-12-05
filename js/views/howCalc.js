@@ -10,7 +10,10 @@ import { sheetHead } from '../ui.js';
 
 const SECTIONS = ['kcal', 'macros', 'activity', 'load', 'e1rm', 'volume', 'days', 'friends', 'sources', 'health', 'food'];
 
-const paras = (text) => String(text).split('\n').map((p) => `<p class="small" style="margin:0 0 8px">${esc(p)}</p>`).join('');
+// Absätze; Zeilen mit „• “ sind Aufzählungen (enger, eingerückt), z. B. die Stangen-Gewichte
+const paras = (text) => String(text).split('\n').map((p, i, all) => (p.startsWith('• ')
+  ? `<p class="small" style="margin:${all[i - 1]?.startsWith('• ') ? 0 : -6}px 0 ${all[i + 1]?.startsWith('• ') ? 2 : 8}px;padding-left:10px">${esc(p)}</p>`
+  : `<p class="small" style="margin:0 0 8px">${esc(p)}</p>`)).join('');
 
 /** Eigene Werte als kleine Box (nur wo sinnvoll). */
 function mine(state, id) {

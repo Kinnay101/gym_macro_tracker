@@ -40,7 +40,15 @@ const oneVolume = (s) => (setLoad(s) || 0) * ((s.reps || 0) + (s.repsR || 0));
 /** Volumen eines Satzes (einseitig: beide Seiten zusammen), Dropsätze inklusive. */
 export const setVolume = (s) => oneVolume(s) + (s.drops || []).reduce((a, d) => a + oneVolume(d), 0);
 /** Satz im laufenden Training mit bewegtem Gewicht (für den PR-Vergleich). */
-export const liveSet = (ex, s) => (hasLoadRule(ex) ? { ...s, load: loadOf(ex, s.kg) } : s);
+export const liveSet = (ex, s) => { const r = ruleOf(ex); return hasLoadRule(r) ? { ...s, load: loadOf(r, s.kg) } : s; };
+
+/**
+ * kg pro Seite / Grundgewicht, die gerade gelten: Hauptübung → am Eintrag selbst (x2/base), Variante → `varRule`
+ * (aus der Übungsliste der Variante). Vor 4.12. galt für die Variante fälschlich die Regel der Hauptübung.
+ */
+export function ruleOf(ex) {
+  return ex.useVar && ex.variant ? (ex.varRule || {}) : ex;
+}
 /** Satz als Text: „30 kg × 10“ bzw. einseitig „30 kg × 10 L · 9 R“, Dropsätze dahinter „↘ 20 kg × 8“. */
 export function setText(s, { unit = ' kg', x = ' × ' } = {}) {
   const w = s.warmup ? 'W ' : '';
@@ -216,6 +224,7 @@ export function startWorkout(state, planId) {
       optional: e.optional,
       uni: !!e.uni, // im Trainings-Editor als „einseitig“ vorgemerkt
       ...loadRule(state, e.name),
+      varRule: e.variant ? loadRule(state, e.variant.name) : null,
       useVar: false,
       skipped: e.optional, // optionale Übungen sind erst mal übersprungen
       sets: prefill(state, e.name, !!e.uni, {}, setCount(e)),
@@ -276,18 +285,19 @@ function collectExercises(a) {
     .map((ex) => {
       const c = current(ex);
       // kg pro Seite / Grundgewicht: eingetippter Wert bleibt kg, bewegtes Gewicht steht als load daneben
-      const rule = hasLoadRule(ex);
+      const r = ruleOf(ex);
+      const rule = hasLoadRule(r);
       const done = c.sets.filter((s) => s.done);
       // Übung „einseitig“ nur, wenn alle Sätze einseitig sind; sonst tragen die einseitigen Sätze selbst `uni: true`
       const allUni = done.length > 0 && done.every((s) => isUniSet(ex, s));
-      const one = (v, u) => ({ kg: v.kg, reps: v.reps, ...(u ? { repsR: v.repsR ?? v.reps } : {}), ...(rule && v.kg != null ? { load: loadOf(ex, v.kg) } : {}) });
+      const one = (v, u) => ({ kg: v.kg, reps: v.reps, ...(u ? { repsR: v.repsR ?? v.reps } : {}), ...(rule && v.kg != null ? { load: loadOf(r, v.kg) } : {}) });
       const sets = done.map((s) => {
         const u = isUniSet(ex, s);
         const drops = s.warmup ? [] : (s.drops || []).filter((d) => d.kg != null && d.reps > 0).map((d) => one(d, u));
         const { load, ...base } = one(s, u);
         return { ...base, warmup: s.warmup, done: true, ...(load != null ? { load } : {}), ...(u && !allUni ? { uni: true } : {}), ...(drops.length ? { drops } : {}) };
       });
-      return { name: c.name, muscle: ex.muscle, ...(String(c.target || '').trim() ? { target: String(c.target).trim() } : {}), variant: !!ex.useVar, ...(allUni ? { uni: true } : {}), ...(ex.x2 ? { x2: true } : {}), ...(ex.base > 0 ? { base: ex.base } : {}), sets };
+      return { name: c.name, muscle: ex.muscle, ...(String(c.target || '').trim() ? { target: String(c.target).trim() } : {}), variant: !!ex.useVar, ...(allUni ? { uni: true } : {}), ...(r.x2 ? { x2: true } : {}), ...(r.base > 0 ? { base: r.base } : {}), sets };
     })
     .filter((ex) => ex.sets.length);
 }
@@ -304,7 +314,8 @@ export function startEdit(state, id, back = 'training') {
   const opt = { exclude: w.id, before: w.date };
   const bare = !w.exercises.length;
   const fromPlan = (e) => ({
-    key: e.id, name: e.name, target: e.target, muscle: e.muscle, variant: e.variant, optional: e.optional, uni: !!e.uni, ...loadRule(state, e.name), useVar: false,
+    key: e.id, name: e.name, target: e.target, muscle: e.muscle, variant: e.variant, optional: e.optional, uni: !!e.uni, ...loadRule(state, e.name),
+    varRule: e.variant ? loadRule(state, e.variant.name) : null, useVar: false,
     skipped: bare ? e.optional : true,
     sets: prefill(state, e.name, !!e.uni, opt, setCount(e)),
     varSets: e.variant ? prefill(state, e.variant.name, !!e.uni, opt, setCount(e)) : null,
@@ -316,9 +327,12 @@ export function startEdit(state, id, back = 'training') {
       ...(drops?.length ? { drops: drops.map(({ load: _l, ...d }) => ({ ...d, id: uid() })) } : {}),
     }));
     const isVar = !!pe?.variant && pe.variant.name === ex.name && pe.name !== ex.name;
+    // Regel wie gespeichert für die gemachte Übung; die jeweils andere (Haupt-/Variante) aus der Übungsliste
+    const savedRule = { ...(ex.x2 ? { x2: true } : {}), ...(ex.base > 0 ? { base: ex.base } : {}) };
     return {
       key: pe?.id || uid(), name: isVar ? pe.name : ex.name, target: pe?.target || '', muscle: ex.muscle, variant: pe?.variant || null,
-      optional: false, uni: !!ex.uni, ...(ex.x2 ? { x2: true } : {}), ...(ex.base > 0 ? { base: ex.base } : {}), useVar: isVar, skipped: false,
+      optional: false, uni: !!ex.uni, ...(isVar ? loadRule(state, pe.name) : savedRule),
+      varRule: isVar ? savedRule : (pe?.variant ? loadRule(state, pe.variant.name) : null), useVar: isVar, skipped: false,
       sets: isVar ? prefill(state, pe.name, !!ex.uni, opt, setCount(pe)) : sets,
       varSets: isVar ? sets : (pe?.variant ? prefill(state, pe.variant.name, !!ex.uni, opt, setCount(pe)) : null),
     };

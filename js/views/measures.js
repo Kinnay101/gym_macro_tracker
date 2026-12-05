@@ -45,10 +45,10 @@ export function card(state) {
       <span class="muted">${esc(measureLabel(k))}</span><span><b>${num(last[k], 1)} cm</b> ${delta(k)}</span></div>`).join('');
   const near = nearbyWeight(state, last.date);
   const kg = near ? `${near.dist ? '≈ ' : ''}${num(near.kg, 1)} kg` : '';
-  const meta = [last.status, kg, last.bf != null ? `${num(last.bf, 1)} % ${t('measure.bfShort')}` : ''].filter(Boolean).join(' · ');
+  const meta = [last.status, kg, last.bf != null ? `${num(last.bf, 1)}% ${t('measure.bfShort')}` : ''].filter(Boolean).join(' · ');
   return `<section class="card tight">${head}
     <div class="row between"><span style="font-weight:600">${esc(shortDate(last.date))}</span><span class="small muted">${esc(meta)}</span></div>
-    ${last.bf != null && prevOf('bf') != null ? `<div class="tiny muted">${esc(t('measure.bf'))}: ${num(last.bf, 1)} % (${last.bf - prevOf('bf') > 0 ? '+' : '−'}${num(Math.abs(last.bf - prevOf('bf')), 1)})</div>` : ''}
+    ${last.bf != null && prevOf('bf') != null ? `<div class="tiny muted">${esc(t('measure.bf'))}: ${num(last.bf, 1)}% (${last.bf - prevOf('bf') > 0 ? '+' : '−'}${num(Math.abs(last.bf - prevOf('bf')), 1)})</div>` : ''}
     <div>${rows}</div>
     ${list.length > 1 ? `<div class="tiny muted">${esc(t('measure.deltaHint', { date: shortDate(list[list.length - 2].date) }))}</div>` : ''}
     ${addBtn}
@@ -99,10 +99,10 @@ function historySheet(state) {
     .map((e, i, arr) => ({ x: daysBetween(arr[0].date, e.date), y: e[chartKey], label: shortDate(e.date) }));
   return `${sheetHead(t('measure.history'))}
     ${opts.length ? `<select class="input" data-in="m-chart">${opts.map((k) => `<option value="${esc(k)}" ${k === chartKey ? 'selected' : ''}>${esc(label(k))}</option>`).join('')}</select>
-      ${lineChart(pts, { unit: '', valFmt: (v) => (chartKey === 'bf' ? `${num(v, 1)} %` : `${num(v, 1)} cm`) })}` : ''}
+      ${lineChart(pts, { unit: '', valFmt: (v) => (chartKey === 'bf' ? `${num(v, 1)}%` : `${num(v, 1)} cm`) })}` : ''}
     <div class="list">${[...list].reverse().map((e) => `<div class="item"><button class="item-btn grow" data-act="m-edit" data-date="${esc(e.date)}">
       <div style="font-weight:600">${esc(shortDate(e.date))}</div>
-      <div class="meta">${esc([e.status, e.bf != null ? `${num(e.bf, 1)} %` : '', t('measure.count', { n: measureKeys(e).length })].filter(Boolean).join(' · '))}</div></button>${icon(I.chevron)}</div>`).join('')}</div>`;
+      <div class="meta">${esc([e.status, e.bf != null ? `${num(e.bf, 1)}%` : '', t('measure.count', { n: measureKeys(e).length })].filter(Boolean).join(' · '))}</div></button>${icon(I.chevron)}</div>`).join('')}</div>`;
 }
 
 // ---------- Übernahme aus Notizen ----------
@@ -110,7 +110,7 @@ function importSheet(state) {
   const r = importResult;
   const preview = r ? (r.entries.length
     ? `<div class="list">${r.entries.map((e) => `<div class="item"><div class="grow"><div style="font-weight:600">${esc(shortDate(e.date))}${state.measures.some((m) => m.date === e.date) ? ` <span class="tag">${esc(t('measure.merge'))}</span>` : ''}</div>
-        <div class="meta">${esc([e.status, e.weight ? `${num(e.weight, 1)} kg` : '', e.bf != null ? `${num(e.bf, 1)} %` : '', t('measure.count', { n: measureKeys(e).length })].filter(Boolean).join(' · '))}</div>
+        <div class="meta">${esc([e.status, e.weight ? `${num(e.weight, 1)} kg` : '', e.bf != null ? `${num(e.bf, 1)}%` : '', t('measure.count', { n: measureKeys(e).length })].filter(Boolean).join(' · '))}</div>
         ${(() => { const w = state.weights.find((x) => x.date === e.date); return e.weight && w && Math.abs(w.kg - e.weight) >= SAME ? `<div class="tiny" style="color:var(--warn)">${esc(t('measure.wImportKeep', { old: num(w.kg, 1), kg: num(e.weight, 1) }))}</div>` : ''; })()}
         <div class="tiny muted">${esc(measureKeys(e).map((k) => `${measureLabel(k)} ${num(e[k], 1)}`).join(' · '))}</div></div></div>`).join('')}</div>
       ${r.unknown.length ? `<div class="small" style="color:var(--warn)">${esc(t('measure.unknown'))}: ${esc(r.unknown.join(' | '))}</div>` : ''}

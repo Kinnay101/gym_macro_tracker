@@ -122,9 +122,38 @@ export function reapplyHistory(state, name, rule) {
       if (!same(ex.name, name)) continue;
       if (rule.x2) ex.x2 = true; else delete ex.x2;
       if (rule.base > 0) ex.base = rule.base; else delete ex.base;
-      for (const s of ex.sets || []) { if (hasLoadRule(ex) && s.kg != null) s.load = loadOf(ex, s.kg); else delete s.load; }
+      relLoad(ex);
     }
   }
+}
+
+/** Bewegtes Gewicht (`load`) der Sätze und Dropsätze nach der Regel der gespeicherten Übung neu setzen. */
+function relLoad(ex) {
+  const one = (s) => { if (hasLoadRule(ex) && s.kg != null) s.load = loadOf(ex, s.kg); else delete s.load; };
+  for (const s of ex.sets || []) { one(s); (s.drops || []).forEach(one); }
+}
+
+/**
+ * Bis v111 bekam eine Variante im Training ×2/Grundgewicht der Hauptübung (Meldung Nutzer 4.12.: Variante hatte
+ * plötzlich ein Grundgewicht). Gespeicherte Varianten einmal pro Gerät nach ihrer eigenen Übungsliste rechnen.
+ */
+const VAR_FIX_KEY = 'gmt-fix-varrule';
+export function fixVariantRules(state) {
+  try { if (localStorage.getItem(VAR_FIX_KEY)) return 0; } catch { return 0; }
+  let n = 0;
+  for (const w of state.workouts || []) {
+    for (const ex of w.exercises || []) {
+      if (!ex.variant || !ex.name) continue;
+      const c = exCfg(state, ex.name);
+      if (!!ex.x2 === c.x2 && (ex.base > 0 ? ex.base : null) === c.base) continue;
+      if (c.x2) ex.x2 = true; else delete ex.x2;
+      if (c.base) ex.base = c.base; else delete ex.base;
+      relLoad(ex);
+      n++;
+    }
+  }
+  try { localStorage.setItem(VAR_FIX_KEY, '1'); } catch { /* egal */ }
+  return n;
 }
 
 /** Übung überall umbenennen (Trainings, Varianten, Verlauf, laufendes Training, eigene Liste). */

@@ -2,6 +2,7 @@
 // Später kommt hier der Sync mit Supabase dazu – der Rest der App spricht nur mit diesem Modul.
 import { uid } from './util.js';
 import { defaultPlans, ensureTraining, refFor, cyclePos } from './plan.js';
+import { fixVariantRules } from './exercises.js';
 
 /**
  * Ab diesem Tag zählen Daten (Wunsch Nutzer 2.12.2026: erster echter Eintrag am 22.11.2026). Alles mit Datum davor –
@@ -45,6 +46,7 @@ export { purgeOld as _purgeOld }; // für Tests
 
 const KEY = 'gmt-data-v1';
 const listeners = new Set();
+let fixedOnLoad = false; // Korrektur beim Laden → gleich speichern (sonst wäre sie nach einem Neuladen weg, Merker aber gesetzt)
 let data = load();
 
 function blank() {
@@ -114,11 +116,13 @@ function migrate(d) {
     const { arm, ...rest } = m;
     return { biceps: arm, ...rest };
   });
+  if (fixVariantRules(out)) fixedOnLoad = true; // Varianten mit dem Grundgewicht der Hauptübung (bis v111), einmal pro Gerät
   purgeOld(out);
   return out;
 }
 
 const saveListeners = new Set();
+if (fixedOnLoad) try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* egal */ }
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(data));

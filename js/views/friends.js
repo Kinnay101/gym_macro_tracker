@@ -116,7 +116,7 @@ function board(state, members) {
   } else if (cat === 'consistency') {
     ranked = rows.map((r) => {
       const c = r.s.consistency;
-      return { ...r, v: c ? c.pct * 1000 + c.workouts28 : null, label: c ? `${c.pct} %` : null, sub: c ? t('friends.consSub', { n: c.workouts28, w: c.weekStreak }) : null };
+      return { ...r, v: c ? c.pct * 1000 + c.workouts28 : null, label: c ? `${c.pct}%` : null, sub: c ? t('friends.consSub', { n: c.workouts28, w: c.weekStreak }) : null };
     });
   } else if (cat === 'volume') {
     ranked = rows.map((r) => {
