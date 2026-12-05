@@ -17,9 +17,13 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      # Standard-Xcode des Runners: hat sicher Simulator-SDKs (bei neueren Xcode-Versionen fehlen sie evtl.).
+      # Der TestFlight-Upload nimmt das neueste Xcode (nur fürs Gerät, braucht keinen Simulator).
+      - name: Xcode-Version
+        run: xcodebuild -version
       - name: XcodeGen installieren
         run: brew install xcodegen
       - name: Xcode-Projekt erzeugen

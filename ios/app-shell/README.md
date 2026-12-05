@@ -30,20 +30,38 @@ Es gibt keinen Mac – gebaut wird in der Cloud mit GitHub Actions (macOS, für 
 
 - `.github/workflows/ios-build.yml` übersetzt die App für den Simulator (ohne Signatur) bei jeder Änderung unter `ios/`.
   Zeigt nur, ob der Code baut.
-- Der Upload nach TestFlight (signiert) kommt als eigener Workflow dazu, sobald das Apple-Konto steht.
+- `.github/workflows/ios-testflight.yml` signiert die App und lädt sie nach TestFlight hoch – nur von Hand gestartet
+  (GitHub → Actions → „iPhone-App nach TestFlight“ → Run workflow). Signiert wird per „Cloud Signing“ von Apple über den
+  API-Schlüssel: kein Zertifikat, kein Profil im Repo. Build-Nummer = Nummer des Workflow-Laufs.
 
 Lokal auf einem Mac: `brew install xcodegen`, dann in diesem Ordner `xcodegen generate` und `GymMacro.xcodeproj` öffnen.
 
 ## Was nur du machen kannst (für TestFlight)
 
-1. **Apple Developer Program** beitreten (99 USD/Jahr) mit deiner privaten Apple-ID.
-2. In **App Store Connect** eine App anlegen: Bundle-ID `io.github.kinnay101.gymmacro`, Name z. B. „Gym Macro“,
-   Fähigkeit **HealthKit** einschalten.
-3. Einen **App Store Connect API-Schlüssel** erstellen (Rolle „App Manager“) und die drei Werte als
-   **GitHub Secrets** im Repo eintragen: Schlüssel-Datei (`.p8`), Key-ID, Issuer-ID.
-   Nie in Dateien, Chat oder OneDrive.
-4. In TestFlight dich und Freunde als Tester einladen (interne Tester: bis 100 Personen mit Zugang zum Team,
-   externe Tester: per Link nach kurzer Prüfung durch Apple).
+1. **Apple Developer Program** beitreten (99 USD/Jahr) mit deiner privaten Apple-ID und warten, bis es freigeschaltet ist.
+2. **Bundle-ID registrieren:** developer.apple.com → Account → Certificates, IDs & Profiles → Identifiers → „+“ →
+   App IDs → App → Beschreibung „Gym Macro“, Bundle ID *Explicit* `io.github.kinnay101.gymmacro`,
+   bei Capabilities **HealthKit** ankreuzen → Register.
+3. **App anlegen:** appstoreconnect.apple.com → Apps → „+“ → Neue App → iOS, Name z. B. „Gym Macro“
+   (muss im ganzen App Store einmalig sein, sonst z. B. „Gym Macro Tracker“), Sprache Deutsch,
+   Bundle-ID von Schritt 2, SKU z. B. `gymmacro`, Zugriff „Vollständig“.
+4. **API-Schlüssel:** App Store Connect → Benutzer und Zugriff → Integrationen → App Store Connect API →
+   Team-Schlüssel „+“ → Name „GitHub“, Zugriff **Admin** (nur damit darf Cloud Signing Zertifikate erstellen).
+   Die `.p8`-Datei lässt sich nur **einmal** herunterladen.
+5. **GitHub Secrets eintragen:** github.com/Kinnay101/gym_macro_tracker → Settings → Secrets and variables → Actions →
+   New repository secret, viermal:
+   - `APPLE_TEAM_ID` – Team-ID (developer.apple.com → Account → Mitgliedschaft, 10 Zeichen)
+   - `ASC_KEY_ID` – Schlüssel-ID aus Schritt 4
+   - `ASC_ISSUER_ID` – Issuer-ID (steht oben auf der Seite mit den Schlüsseln)
+   - `ASC_KEY_P8` – den ganzen Text der `.p8`-Datei (mit Editor öffnen, alles kopieren inkl. BEGIN/END-Zeilen)
+
+   Danach die `.p8`-Datei löschen (auch aus „Downloads“ und dem Papierkorb) – nie in OneDrive, Chat oder Mail.
+   Geht der Schlüssel verloren oder an Fremde: in App Store Connect widerrufen und neu erstellen.
+6. **Hochladen:** GitHub → Actions → „iPhone-App nach TestFlight“ → Run workflow. Nach 5–30 Min. erscheint der Build in
+   App Store Connect → TestFlight.
+7. **Tester:** TestFlight → Interne Tests → Gruppe anlegen, dich hinzufügen → auf dem iPhone die App **TestFlight**
+   installieren und die Einladung annehmen. Freunde ohne Zugang zum Team: Externe Tests (öffentlicher Link,
+   erster Build braucht eine kurze Prüfung durch Apple).
 
 ## Hinweise
 
