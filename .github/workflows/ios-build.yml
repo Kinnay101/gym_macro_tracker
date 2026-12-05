@@ -1,0 +1,36 @@
+# iPhone-Hülle (ios/app-shell) in der Cloud übersetzen – Prüfung, ob der Swift-Code baut. Ohne Signieren, ohne Upload.
+# Läuft bei Änderungen unter ios/ und von Hand (Actions → "iPhone-Hülle bauen" → Run workflow).
+# Der TestFlight-Upload kommt später dazu (braucht Apple-Konto und Secrets, siehe ios/app-shell/README.md).
+name: iPhone-Hülle bauen
+
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios-build.yml']
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: XcodeGen installieren
+        run: brew install xcodegen
+      - name: Xcode-Projekt erzeugen
+        working-directory: ios/app-shell
+        run: xcodegen generate
+      - name: Für den Simulator bauen (ohne Signatur)
+        working-directory: ios/app-shell
+        shell: bash
+        # Nur Fehler, Warnungen und das Ergebnis zeigen (das ganze Protokoll ist sehr lang); pipefail → Fehler bricht ab
+        run: |
+          set -o pipefail
+          xcodebuild -project GymMacro.xcodeproj -scheme GymMacro -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|warning:|\*\* BUILD'

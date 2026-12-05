@@ -1,8 +1,10 @@
-// Health Connect (Android) – Gegenstück zum iPhone-Kurzbefehl.
+// Health Connect (Android) und Apple Health in der iPhone-App – Gegenstück zum iPhone-Kurzbefehl.
 //
-// Eine Web-App kann Health Connect nicht direkt lesen. Darum braucht es eine kleine Android-App (siehe android/README.md),
-// die diese Seite in einer WebView zeigt und eine Brücke "GymHC" bereitstellt (WebViewCompat.addWebMessageListener,
-// nur für die eigene Adresse freigegeben). Ohne diese App (normaler Browser, iPhone) ist available() false.
+// Eine Web-App kann Health Connect/Apple Health nicht direkt lesen. Darum braucht es eine kleine App-Hülle, die diese Seite
+// zeigt und eine Brücke bereitstellt (nur für die eigene Adresse freigegeben):
+//   Android: "GymHC" (android/app-shell, WebViewCompat.addWebMessageListener)
+//   iPhone:  "GymHK" (ios/app-shell, WKWebView + HealthKit) – gleiche Nachrichten, gleiche Antworten wie GymHC
+// Ohne Hülle (normaler Browser, iPhone-PWA mit Kurzbefehl) ist available() false.
 //
 // Nachrichten (JSON als Text):
 //   Web → App:  { id, method, params }
@@ -12,15 +14,19 @@
 //   requestPermissions()     → { granted: [Rechte] }
 //   read({ from, to })       → siehe fromHealthConnect() (Zeiten als ISO-Text)
 //   writeNutrition({ upsert: [Datensätze], remove: [ids] }) → { written, removed }
-//   openSettings()           → öffnet die Health-Connect-Einstellungen
+//   openSettings()           → öffnet die Health-Connect-Einstellungen (iPhone: die Health-App)
 //   saveFile({ name, text }) → Android-Dialog „Speichern unter“ (ab App 1.4) → { saved }
 import { dayKey, round, addDays, today } from './util.js';
 import { MEALS, sumEntries, dayEntries } from './nutrition.js';
 import { workoutKind, applyHealth } from './health.js';
 import * as store from './store.js';
 
-const bridge = () => window.GymHC || null;
+const bridge = () => window.GymHC || window.GymHK || null;
 export const available = () => !!bridge();
+/** iPhone-App (Apple Health über HealthKit) statt Android-App */
+export const isIOSApp = () => !window.GymHC && !!window.GymHK;
+/** Textschlüssel je nach Plattform: "hc.synced" (Health Connect) bzw. "hk.synced" (Apple Health) */
+export const key = (k) => (isIOSApp() ? 'hk.' : 'hc.') + k;
 /** Android-Gerät, aber nicht in der App (normaler Browser) */
 export const isAndroidBrowser = () => !bridge() && /Android/i.test(navigator.userAgent);
 
@@ -56,7 +62,8 @@ export function call(method, params = {}, timeoutMs = 60000) {
 
 // ---------- Lesen ----------
 // Schlafphasen in Health Connect: awake, sleeping, out_of_bed, light, deep, rem, awake_in_bed, unknown
-const STAGE = { light: 'core', deep: 'deep', rem: 'rem', awake: 'awake', awake_in_bed: 'awake', out_of_bed: 'awake', sleeping: 'asleep', unknown: 'asleep' };
+// (iPhone-App zusätzlich in_bed = „Im Bett“ – zählt in sleepNights nur, wenn es nichts Genaueres gibt)
+const STAGE = { light: 'core', deep: 'deep', rem: 'rem', awake: 'awake', awake_in_bed: 'awake', out_of_bed: 'awake', sleeping: 'asleep', unknown: 'asleep', in_bed: 'inBed' };
 const minuteKey = (d) => `${dayKey(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const date = (s) => { const d = new Date(s); return Number.isNaN(d.getTime()) ? null : d; };
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -64,7 +71,8 @@ const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 /**
  * Antwort von read() in dasselbe Format wie parseHealth() (iPhone) umwandeln, damit applyHealth() beides übernimmt.
  * {
- *   days:     [{ date: 'yyyy-MM-dd', steps, activeKcal, distanceKm }],   // Tagessummen – Health Connect rechnet Doppelte (Handy + Uhr) heraus
+ *   days:     [{ date: 'yyyy-MM-dd', steps, activeKcal, distanceKm, exerciseMin? }], // Tagessummen ohne Doppelte (Handy + Uhr);
+ *                                                                          // exerciseMin nur iPhone (Trainingsminuten der Uhr)
  *   weights:  [{ time, kg }],
  *   bodyFat:  [{ time, percent }],
  *   exercise: [{ start, end, type, title, kcal, km, avgHr }],           // type = Health-Connect-Name, z. B. "strength_training"
@@ -83,11 +91,13 @@ export function fromHealthConnect(d = {}, { workoutsFrom = null } = {}) {
   for (const w of d.weights || []) latest(out.weights, w.time, w.kg);
   for (const f of d.bodyFat || []) latest(out.bodyFat, f.time, f.percent);
 
+  const exerciseMin = {}; // iPhone: Trainingsminuten (grüner Ring) direkt von Apple Health
   for (const x of d.days || []) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date || '')) { out.unknown++; continue; }
     if (finite(x.steps)) out.steps[x.date] = Math.round(x.steps);
     if (finite(x.activeKcal)) out.active[x.date] = Math.round(x.activeKcal);
     if (finite(x.distanceKm)) out.distance[x.date] = round(x.distanceKm, 2);
+    if (finite(x.exerciseMin)) exerciseMin[x.date] = Math.round(x.exerciseMin);
   }
 
   // Trainings: Android liefert echte Einheiten (anders als der iPhone-Kurzbefehl) → auch Trainingsminuten pro Tag daraus
@@ -108,7 +118,7 @@ export function fromHealthConnect(d = {}, { workoutsFrom = null } = {}) {
   }
   if ((d.days || []).length || (d.exercise || []).length) {
     out.hasExercise = true;
-    for (const k of new Set([...Object.keys(out.steps), ...Object.keys(minutesPerDay)])) out.exercise[k] = Math.min(1440, minutesPerDay[k] || 0);
+    for (const k of new Set([...Object.keys(out.steps), ...Object.keys(minutesPerDay), ...Object.keys(exerciseMin)])) out.exercise[k] = Math.min(1440, exerciseMin[k] ?? minutesPerDay[k] ?? 0);
   }
 
   for (const x of d.sleep || []) {

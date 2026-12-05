@@ -53,3 +53,9 @@ if __name__ == '__main__':
         with open(os.path.join(root, name), 'wb') as f:
             f.write(render(size, s))
         print('geschrieben:', name)
+    # iPhone-App (ios/app-shell): ein 1024er-Icon ohne Transparenz, iOS erzeugt die kleineren Grössen selbst
+    ios = os.path.join(os.path.dirname(root), 'ios', 'app-shell', 'GymMacro', 'Assets.xcassets', 'AppIcon.appiconset', 'icon-1024.png')
+    if os.path.isdir(os.path.dirname(ios)):
+        with open(ios, 'wb') as f:
+            f.write(render(1024, 1.0))
+        print('geschrieben:', ios)

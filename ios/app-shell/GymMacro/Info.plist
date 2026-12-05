@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Gym Macro</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<!-- Nur HTTPS, keine eigene Verschlüsselung → keine Exportfragen bei jedem Upload -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+		<string>healthkit</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<!-- Web-App ist immer dunkel -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
+	<!-- Service Worker (offline) und Brücke gibt es in WKWebView nur für „App-Bound Domains“ -->
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>kinnay101.github.io</string>
+	</array>
+	<!-- Texte für die Berechtigungen; Übersetzungen in de.lproj / en.lproj/InfoPlist.strings -->
+	<key>NSCameraUsageDescription</key>
+	<string>Die Kamera wird nur zum Scannen von Barcodes auf Lebensmitteln gebraucht.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Die App liest Gewicht, Körperfett, Schritte, aktive Energie, Trainings, Puls und Schlaf aus Apple Health und zeigt sie bei Tagesbedarf, Kalender und Fortschritt an. Sie werden mit deinem Konto synchronisiert, nie für Werbung genutzt und nie weitergegeben.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Die App trägt deine Mahlzeiten (Kalorien und Nährwerte) in Apple Health ein.</string>
+</dict>
+</plist>

@@ -123,7 +123,7 @@ function healthCard(state, key) {
   const refresh = canRefresh ? `<button class="link tiny" data-act="health-refresh" aria-label="${esc(t('health.refresh'))}">↻ ${esc(healthSourceName())}</button>` : `<span class="tiny muted">${esc(healthSourceName())}</span>`;
   return `<section class="card tight"><div class="card-head"><h3>${esc(t('health.title'))}</h3>${refresh}</div>
     <div class="grid3">${tiles.map(([l, v, sub], i) => `<div class="stack" style="gap:2px;min-width:0${i === 3 ? ';grid-column:span 2' : ''}"><span class="tiny muted">${esc(l)}</span><b>${esc(v)}</b>${sub ? `<span class="tiny muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</span>` : ''}</div>`).join('')}</div>
-    ${staleHint(state) || (hasToday ? '' : `<div class="tiny muted">${esc(t(hc.available() && !state.healthLastImport ? 'hc.notConnected' : 'health.noToday'))}</div>`)}
+    ${staleHint(state) || (hasToday ? '' : `<div class="tiny muted">${esc(t(hc.available() && !state.healthLastImport ? hc.key('notConnected') : 'health.noToday'))}</div>`)}
     ${ws.map((w) => `<div class="small muted">⌚ ${esc(t('cardio.' + w.kind))} · ${num(w.minutes)} min${w.kcal ? ` · ${energy(state, w.kcal)}` : ''}${w.avgHr ? ` · Ø ${w.avgHr} bpm` : ''}</div>`).join('')}
   </section>`;
 }
@@ -131,7 +131,7 @@ function healthCard(state, key) {
 /** iPhone: Morgen-Kurzbefehl lief länger nicht (z. B. Health bei gesperrtem iPhone nicht lesbar) → Hinweis + Knopf. */
 function staleHint(state) {
   const last = state.healthLastImport ? new Date(state.healthLastImport) : null;
-  if (!last || !isIOS() || Date.now() - last.getTime() < 20 * 3600 * 1000) return '';
+  if (!last || !isIOS() || hc.available() || Date.now() - last.getTime() < 20 * 3600 * 1000) return '';
   const when = `${shortDate(dayKeyOf(last))} ${last.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}`;
   return `<div class="hint small">${esc(t('health.stale', { when }))}</div>
     <button class="btn sm" data-act="health-refresh">↻ ${esc(t('health.fetchNow'))}</button>`;
@@ -167,7 +167,7 @@ export const actions = {
   'weight-notice-ok'(el, ctx) { ctx.update((s) => { delete s.healthWeightNew; }); },
   async 'health-refresh'(el, ctx) {
     if (!hc.available()) { runShortcut(); return; }
-    try { await hc.syncNow(); ctx.render(); ctx.toast(t('hc.synced')); } catch { ctx.toast(t('hc.error')); }
+    try { await hc.syncNow(); ctx.render(); ctx.toast(t(hc.key('synced'))); } catch { ctx.toast(t(hc.key('error'))); }
   },
   start(el, ctx) {
     ctx.update((s) => startWorkout(s, el.dataset.plan), { silent: true });

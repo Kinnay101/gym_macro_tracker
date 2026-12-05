@@ -1,0 +1,39 @@
+# iPhone-Hülle für die Web-App (Gegenstück zu android/app-shell).
+# Das Xcode-Projekt wird daraus erzeugt (XcodeGen), damit ohne Mac keine .xcodeproj-Datei von Hand gepflegt werden muss:
+#   xcodegen generate --spec ios/app-shell/project.yml
+# Gebaut wird in der Cloud (GitHub Actions, macOS) – siehe ios/app-shell/README.md.
+name: GymMacro
+options:
+  bundleIdPrefix: io.github.kinnay101
+  developmentLanguage: de
+  deploymentTarget:
+    iOS: "16.0"   # HKWorkout.statistics(for:) und Schlafphasen (Kern/Tief/REM) gibt es ab iOS 16
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0"       # angezeigt als „1.0.<Web-Version>“ (wie Android „1.6.112“)
+    CURRENT_PROJECT_VERSION: "1"   # Build-Nummer, beim Cloud-Build automatisch hochgezählt
+    SWIFT_VERSION: "5.0"
+
+targets:
+  GymMacro:
+    type: application
+    platform: iOS
+    sources:
+      - path: GymMacro
+        excludes:
+          - Info.plist
+          - GymMacro.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kinnay101.gymmacro   # gleich wie Android
+        PRODUCT_NAME: GymMacro
+        INFOPLIST_FILE: GymMacro/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: GymMacro/GymMacro.entitlements
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"   # nur iPhone
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: NO
+    scheme: {}

@@ -1,0 +1,5 @@
+# Wird aus project.yml erzeugt (xcodegen generate) – nie von Hand pflegen
+*.xcodeproj/
+build/
+DerivedData/
+xcuserdata/

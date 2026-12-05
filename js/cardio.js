@@ -7,13 +7,13 @@
 // „Anderes“/HIIT am gleichen Tag (nicht zu einem Spaziergang). Sonst bleiben Arten getrennt. Krafttrainings der Uhr sind kein Cardio.
 //
 // Plan: Geplantes Cardio (Split, feste Wochentage, einzelner Tag) gilt als erfüllt, sobald an dem Tag eine gemachte
-// Einheit derselben Art da ist (geplant „Anderes“ → irgendeine). Android: kommt automatisch von der Uhr.
-// iPhone: Kurzbefehle können keine einzelnen Workouts lesen → „✓ Erledigt“ trägt die Einheit von Hand ein.
+// Einheit derselben Art da ist (geplant „Anderes“ → irgendeine). Android und iPhone-App: kommt automatisch von der Uhr.
+// iPhone ohne App (Kurzbefehl): Kurzbefehle können keine einzelnen Workouts lesen → „✓ Erledigt“ trägt die Einheit von Hand ein.
 import { healthWorkoutsBetween } from './health.js';
 import { dayPlan } from './plan.js';
 
-/** Android (App-Hülle oder Android-Browser): Uhr-Workouts kommen automatisch über Health Connect. */
-export function isAndroid() { return !!window.GymHC || /Android/i.test(navigator.userAgent); }
+/** Android (App-Hülle oder Android-Browser) oder iPhone-App: Uhr-Workouts kommen automatisch (Health Connect/Apple Health). */
+export function isAndroid() { return !!window.GymHC || !!window.GymHK || /Android/i.test(navigator.userAgent); }
 
 /**
  * Gemachte Cardio-Einheiten zwischen zwei Tagen, ohne Doppelte, nach Zeit sortiert.

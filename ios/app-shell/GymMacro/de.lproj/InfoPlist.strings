@@ -1,0 +1,5 @@
+/* Texte für die iOS-Berechtigungen (Deutsch) */
+"CFBundleDisplayName" = "Gym Macro";
+"NSCameraUsageDescription" = "Die Kamera wird nur zum Scannen von Barcodes auf Lebensmitteln gebraucht.";
+"NSHealthShareUsageDescription" = "Die App liest Gewicht, Körperfett, Schritte, aktive Energie, Trainings, Puls und Schlaf aus Apple Health und zeigt sie bei Tagesbedarf, Kalender und Fortschritt an. Sie werden mit deinem Konto synchronisiert, nie für Werbung genutzt und nie weitergegeben.";
+"NSHealthUpdateUsageDescription" = "Die App trägt deine Mahlzeiten (Kalorien und Nährwerte) in Apple Health ein.";
