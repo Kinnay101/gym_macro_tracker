@@ -20,10 +20,11 @@ const prOpen = new Set(); // Mitglieder, deren PR-Liste ausgeklappt ist
 let showJoin = false;
 let msg = null; // { key, error }
 let busy = false;
+let loadedAt = 0;
 
 export async function load(ctx, { quiet = false } = {}) {
   if (!sync.getUser() || loading) return;
-  loading = true; error = null;
+  loading = true; error = null; loadedAt = Date.now();
   if (!quiet) ctx.render();
   try {
     await social.publish().catch(() => {});
@@ -35,6 +36,12 @@ export async function load(ctx, { quiet = false } = {}) {
   loading = false;
   ctx.render();
 }
+
+/** Für die Karte „Gemeinsame Trainings“ auf Heute (gleiche Gruppen-Daten und gewählte Gruppe wie die Rangliste). */
+export const friendsData = () => ({ data, loading, error, groupId });
+export function chooseGroup(id) { groupId = id; }
+/** Daten älter als 5 Minuten → still neu laden (Pläne der Freunde ändern sich). */
+export function refreshIfOld(ctx) { if (data && !loading && Date.now() - loadedAt > 5 * 60e3) setTimeout(() => load(ctx, { quiet: true }), 0); }
 
 export function render(state, ctx) {
   if (!sync.isConfigured() || !sync.getUser()) {
@@ -97,7 +104,7 @@ function message() { return msg ? `<div class="small" style="color:${msg.error ?
 
 function sharedList(state) {
   const sh = social.shareSettings(state);
-  const on = social.CATEGORIES.filter((c) => sh[c]).map((c) => t('friends.cat.' + c));
+  const on = social.SHARE_KEYS.filter((c) => sh[c]).map((c) => t('friends.cat.' + c));
   return on.length ? on.join(', ') : t('friends.nothing');
 }
 
@@ -292,7 +299,9 @@ export const actions = {
     } catch { /* abgebrochen */ }
   },
   async 'fr-leave'(el, ctx) {
-    if (!(await ctx.confirm(t('friends.leaveConfirm'), t('friends.leave')))) return;
+    // Letztes Mitglied → Gruppe wird aufgelöst (leave_group löscht leere Gruppen), dann kein „später wieder beitreten“
+    const last = (data?.members || []).filter((m) => m.group_id === el.dataset.v).length <= 1;
+    if (!(await ctx.confirm(t(last ? 'friends.leaveLast' : 'friends.leaveConfirm'), t('friends.leave')))) return;
     run(ctx, async () => {
       await social.leaveGroup(el.dataset.v);
       data = await social.loadGroups();

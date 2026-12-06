@@ -11,10 +11,11 @@ import * as daySheet from './daySheet.js';
 import * as cardioEdit from './cardioEdit.js';
 import * as planPreview from './planPreview.js';
 import { weekRow } from './progress.js';
+import * as together from './together.js';
 
 let showEaten = false;
 
-export function render(state) {
+export function render(state, params, ctx) {
   const key = today();
   const g = goals(state);
   const entries = dayEntries(state, key);
@@ -38,7 +39,7 @@ export function render(state) {
     ${g.isDefault ? `<a class="card tight" href="#/body" style="color:inherit"><span class="small hint">${esc(t('today.setGoals'))}</span></a>` : ''}
     ${weightNotice(state, g)}
     ${trainingCard(state, key)}
-    ${weekCard(state, key)}
+    ${together.card(state, ctx, () => weekCard(state, key))}
     ${healthCard(state, key)}
     ${mealsCard(state, key, entries)}
     ${weightCard(state)}
@@ -163,6 +164,7 @@ export const changes = { ...daySheet.changes };
 export const actions = {
   ...daySheet.actions,
   ...planPreview.actions,
+  ...together.actions,
   'toggle-ring'(el, ctx) { showEaten = !showEaten; ctx.render(); },
   'weight-notice-ok'(el, ctx) { ctx.update((s) => { delete s.healthWeightNew; }); },
   async 'health-refresh'(el, ctx) {

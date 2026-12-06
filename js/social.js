@@ -7,14 +7,16 @@ import { plannedPerWeek } from './plan.js';
 import { fingerprint } from './docs.js';
 import * as sync from './sync.js';
 import * as store from './store.js';
+import { planShare, cleanPlan } from './together.js';
 
-export const CATEGORIES = ['strength', 'consistency', 'volume', 'prs'];
+export const CATEGORIES = ['strength', 'consistency', 'volume', 'prs']; // Ranglisten
+export const SHARE_KEYS = [...CATEGORIES, 'plan']; // Teilen-Schalter (Trainingsplan für „Gemeinsame Trainings“, 6.12.)
 const PUB_KEY = 'gmt-shared-fp';
 const sortByDate = (a, b) => (a.date + (a.finishedAt || '')).localeCompare(b.date + (b.finishedAt || ''));
 
 /** Teilen-Einstellungen mit Standardwerten. */
 export function shareSettings(state) {
-  return { strength: true, consistency: true, volume: true, prs: true, ...(state.profile.share || {}) };
+  return { strength: true, consistency: true, volume: true, prs: true, plan: true, ...(state.profile.share || {}) };
 }
 
 /** Wochenziel aus dem aktiven Split: Krafttrainings pro Woche (Volle Woche 6, Locker ≈ 5,25). */
@@ -87,6 +89,9 @@ export function computeStats(state, now = today()) {
     // Neueste zuerst; bis 40 (ausklappbar in der Rangliste, 6.12.). Ältere App-Versionen lesen davon nur die ersten 3.
     out.prs = { prs30: recent.length, recent: recent.slice(-40).reverse() };
   }
+
+  // Trainingstage der nächsten 3 Wochen mit Name und Muskelgruppen der Trainings – keine Übungen, keine Gewichte
+  if (share.plan) { const p = planShare(state, now); if (p) out.plan = p; }
   return out;
 }
 
@@ -154,6 +159,8 @@ export function cleanStats(s) {
       .filter((x) => x && typeof x.name === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date || '')).map((x) => ({ name: x.name.slice(0, 120), date: x.date }));
     out.prs = { prs30: p.prs30, recent };
   }
+  const pl = cleanPlan(s.plan);
+  if (pl) out.plan = pl;
   return out;
 }
 

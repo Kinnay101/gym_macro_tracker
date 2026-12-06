@@ -1,4 +1,5 @@
-// „So rechnet die App“ (Profil): alle Berechnungen zum Nachlesen – Tagesbedarf, Makros, Aktivität, Gewicht pro Seite,
+// „So funktioniert die App“ (Profil; bis v114 „So rechnet die App“ – umbenannt 6.12., weil nicht nur Rechnungen drinstehen):
+// alle Berechnungen und Regeln zum Nachlesen – Tagesbedarf, Makros, Aktivität, Gewicht pro Seite,
 // 1RM/Bestwerte, Volumen, Plan-Tage, Rangliste, Health-Daten, Lebensmittel. Texte in i18n (calc.*), dazu die eigenen
 // aktuellen Werte, wo es sie gibt. Wichtig: Texte an den Code anpassen, wenn sich eine Berechnung ändert
 // (js/nutrition.js, js/workout.js, js/exercises.js, js/social.js, js/plan.js, js/health.js, js/cardio.js).
@@ -8,7 +9,7 @@ import { calcGoals, activityLevel, goalAmount, goals } from '../nutrition.js';
 import { plannedPerWeek } from '../plan.js';
 import { sheetHead } from '../ui.js';
 
-const SECTIONS = ['kcal', 'macros', 'activity', 'load', 'e1rm', 'volume', 'days', 'friends', 'sources', 'health', 'food'];
+const SECTIONS = ['kcal', 'macros', 'activity', 'load', 'e1rm', 'volume', 'days', 'friends', 'together', 'sources', 'health', 'food'];
 
 // Absätze; Zeilen mit „• “ sind Aufzählungen (enger, eingerückt), z. B. die Stangen-Gewichte
 const paras = (text) => String(text).split('\n').map((p, i, all) => (p.startsWith('• ')

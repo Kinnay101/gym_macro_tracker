@@ -155,7 +155,7 @@ function shareCard(state) {
   if (!sync.isConfigured()) return '';
   const sh = social.shareSettings(state);
   return `<section class="card" id="share"><h3>${esc(t('share.title'))}</h3>
-    <div class="chips">${social.CATEGORIES.map((c) => `<button class="chip" data-act="share-toggle" data-v="${c}" aria-pressed="${!!sh[c]}">${esc(t('friends.cat.' + c))}</button>`).join('')}</div>
+    <div class="chips">${social.SHARE_KEYS.map((c) => `<button class="chip" data-act="share-toggle" data-v="${c}" aria-pressed="${!!sh[c]}">${esc(t('friends.cat.' + c))}</button>`).join('')}</div>
     <div class="tiny muted">${esc(t('share.hint'))}</div>
   </section>`;
 }

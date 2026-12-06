@@ -5,7 +5,7 @@
 // wiederhergestellt. Texte nur deutsch: Entwickler-Werkzeug, kein Teil der App.
 import { today, addDays, uid, weekStart } from './util.js';
 import { forGrams } from './nutrition.js';
-import { defaultSplits, dayPlan } from './plan.js';
+import { defaultSplits, dayPlan, restartAt, cyclePos, splitFor } from './plan.js';
 import { computeStats } from './social.js';
 
 const MODE = 'gmt-demo'; // 'in' | 'out' – Demo aktiv (angemeldet bzw. abgemeldet)
@@ -66,7 +66,14 @@ function query(db, table) {
 function run(db, table, st) {
   const rows = db[table] || (db[table] = []);
   const ok = (data) => ({ data: st.single ? (Array.isArray(data) ? data[0] ?? null : data) : data, error: null, count: Array.isArray(data) ? data.length : 0 });
-  if (st.op === 'select') return ok(rows.filter((r) => st.filters.every((f) => f(r))));
+  if (st.op === 'select') {
+    // wie RLS auf dem Server: nur Gruppen (und deren Mitglieder), in denen man selbst ist
+    const mine = (gid) => (db.group_members || []).some((m) => m.group_id === gid && m.user_id === DEMO_USER.id);
+    let r = rows.filter((x) => st.filters.every((f) => f(x)));
+    if (table === 'groups') r = r.filter((g) => mine(g.id));
+    if (table === 'group_members') r = r.filter((m) => mine(m.group_id));
+    return ok(r);
+  }
   if (st.op === 'delete') { db[table] = rows.filter((r) => !st.filters.every((f) => f(r))); return ok([]); }
   const list = (Array.isArray(st.payload) ? st.payload : [st.payload]).map((p) => ({ ...p }));
   if (table === 'docs') return ok([]); // Sync-Dokumente nicht aufbewahren
@@ -88,10 +95,44 @@ function rpc(db, name, args) {
     db.group_members.push({ group_id: g.id, user_id: DEMO_USER.id, display_name: args.member_name || 'Demo', joined_at: g.created_at });
     return { data: g, error: null };
   }
-  if (name === 'leave_group') { db.group_members = db.group_members.filter((m) => !(m.group_id === args.gid && m.user_id === DEMO_USER.id)); return { data: null, error: null }; }
+  if (name === 'leave_group') { // wie supabase/friends.sql: ohne Mitglieder verschwindet die Gruppe
+    db.group_members = db.group_members.filter((m) => !(m.group_id === args.gid && m.user_id === DEMO_USER.id));
+    if (!db.group_members.some((m) => m.group_id === args.gid)) db.groups = db.groups.filter((g) => g.id !== args.gid);
+    return { data: null, error: null };
+  }
   if (name === 'rename_group') { const g = db.groups.find((x) => x.id === args.gid); if (g) g.name = args.group_name; return { data: g, error: null }; }
   if (name === 'create_health_token') return { data: 'demo-token-nur-vorschau', error: null };
   return { data: null, error: null };
+}
+
+/**
+ * Eigener Plan je Demo-Freund (Gemeinsame Trainings): Janis gleiche Trainings mit anderen Namen, aber 8-Tage-Split
+ * (startet heute gleich wie du, läuft dann auseinander); Lea Oberkörper/Unterkörper; Marco/Nico gleicher Split, versetzt.
+ */
+function demoPlan(s, id) {
+  const now = today();
+  s.dayChoice = {};
+  s.sickDays = {};
+  const len = splitFor(s, now)?.days?.length || 7;
+  if (id === 'f-janis') {
+    const names = { P1: ['Push A', 'PA'], Pu1: ['Pull A', 'ZA'], L1: ['Beine A', 'BA'], P2: ['Push B', 'PB'], Pu2: ['Pull B', 'ZB'], L2: ['Beine B', 'BB'] };
+    s.plans = s.plans.map((p) => (names[p.id] ? { ...p, name: names[p.id][0], short: names[p.id][1] } : p));
+    const T = (planId) => ({ kind: 'train', planId });
+    const R = { kind: 'rest' };
+    s.training.splits.push({ id: 'janis', name: 'A/B', days: [T('P1'), T('Pu1'), T('L1'), R, T('P2'), T('Pu2'), T('L2'), R] });
+    restartAt(s, now, 0, 'janis');
+  } else if (id === 'f-lea') {
+    const ex = (pid) => s.plans.find((p) => p.id === pid)?.ex || [];
+    s.plans.push({ id: 'ul-o', name: 'Oberkörper', short: 'OK', ex: [...ex('P1').slice(0, 3), ...ex('Pu1').slice(0, 3)] },
+      { id: 'ul-u', name: 'Unterkörper', short: 'UK', ex: ex('L1') });
+    const T = (planId) => ({ kind: 'train', planId });
+    const R = { kind: 'rest' };
+    s.training.splits.push({ id: 'ul', name: 'Oberkörper/Unterkörper', days: [T('ul-o'), T('ul-u'), R, T('ul-o'), T('ul-u'), R, R] });
+    s.training.activeSplit = 'ul';
+    restartAt(s, now, 0, 'ul');
+  } else {
+    restartAt(s, now, (cyclePos(s, now) + (id === 'f-nico' ? 2 : len - 1)) % len);
+  }
 }
 
 /** „Server“-Inhalt für angemeldet: Gruppe mit drei Freunden (Werte aus abgewandelten Demo-Daten), Feedback, Rezepte. */
@@ -102,6 +143,7 @@ function demoServer() {
     { id: 'f-janis', name: 'Janis', kg: 1.08, keep: 0.95, weight: 0 },
     { id: 'f-lea', name: 'Lea', kg: 0.62, keep: 0.8, weight: -18 },
     { id: 'f-marco', name: 'Marco', kg: 0.9, keep: 0.6, weight: 6 },
+    { id: 'f-nico', name: 'Nico', kg: 0.75, keep: 0.7, weight: 3 }, // 4. Freund: „weitere anzeigen“ in Gemeinsame Trainings
   ];
   const stats = friends.map((f) => {
     const s = structuredClone(state);
@@ -109,12 +151,17 @@ function demoServer() {
     for (const w of s.workouts) for (const ex of w.exercises) for (const x of ex.sets) x.kg = Math.round((x.kg * f.kg) / 2.5) * 2.5;
     s.weights = (s.weights || []).map((w) => ({ ...w, kg: w.kg + f.weight }));
     s.profile = { ...(s.profile || {}), share: { strength: true, consistency: true, volume: true, prs: true } };
+    if (s.training && s.plans?.length) demoPlan(s, f.id);
     return { user_id: f.id, display_name: f.name, stats: s.workouts ? computeStats(s) : {}, updated_at: now };
   });
   return {
-    groups: [{ id: 'g-demo', name: 'Gym Crew', invite_code: 'DEMO42', created_at: now }],
+    // zweite Gruppe nur zu zweit (Gemeinsame Trainings mit einer Person ausprobieren)
+    groups: [{ id: 'g-demo', name: 'Gym Crew', invite_code: 'DEMO42', created_at: now },
+      { id: 'g-duo', name: 'Janis & ich', invite_code: 'DUO123', created_at: now }],
     group_members: [{ group_id: 'g-demo', user_id: DEMO_USER.id, display_name: state.profile?.displayName || 'Demo', joined_at: now },
-      ...friends.map((f) => ({ group_id: 'g-demo', user_id: f.id, display_name: f.name, joined_at: now }))],
+      ...friends.map((f) => ({ group_id: 'g-demo', user_id: f.id, display_name: f.name, joined_at: now })),
+      { group_id: 'g-duo', user_id: DEMO_USER.id, display_name: state.profile?.displayName || 'Demo', joined_at: now },
+      { group_id: 'g-duo', user_id: 'f-janis', display_name: 'Janis', joined_at: now }],
     shared_stats: stats,
     feedback: [
       { id: 'fb1', user_id: DEMO_USER.id, author_name: 'Demo', kind: 'idea', body: 'Mahlzeit von gestern kopieren wäre praktisch.', app_version: '100', status: 'planned', reply: 'Gute Idee, kommt auf die Liste.', created_at: now, updated_at: now },
