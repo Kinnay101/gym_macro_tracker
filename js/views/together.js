@@ -2,7 +2,7 @@
 // welche Trainings der Freunde zu den eigenen passen (nur selbst festgelegt, gespeichert erst mit „Speichern“). Logik in js/together.js, Gruppen-Daten aus friends.js (gleiche Ladung
 // wie die Rangliste).
 import { esc, today, addDays, icon, I } from '../util.js';
-import { t, weekdayShort, dayMonth } from '../i18n.js';
+import { t, weekdayShort, dayMonth, shortDate } from '../i18n.js';
 import * as sync from '../sync.js';
 import { sheetHead } from '../ui.js';
 import * as friendsView from './friends.js';
@@ -19,19 +19,23 @@ let draft = null; // { links, initial } – erst „Speichern“ übernimmt die 
 let lastCtx = null;
 
 // Beim Start ist die Anmeldung oft noch nicht bekannt → sobald der Sync angemeldet ist, Gruppen laden (zeichnet neu)
+// (gemerkte Gruppen-Daten werden dann auch neu geladen). Stellt sich heraus, dass niemand angemeldet ist, die Karte
+// wieder durch „Diese Woche“ ersetzen.
+let shown = false;
 sync.onStatus((st) => {
-  if (!st.user || !lastCtx) return;
-  const { data, loading, error } = friendsView.friendsData();
-  if (!data && !loading && !error) friendsView.load(lastCtx, { quiet: true });
+  if (!lastCtx) return;
+  if (!st.user) { if (st.state === 'loggedOut' && shown) { shown = false; lastCtx.render(); } return; }
+  const { data, stale, loading, error } = friendsView.friendsData();
+  if ((!data || stale) && !loading && !error) friendsView.load(lastCtx, { quiet: true });
 });
 
 /** Gewählte Gruppe und deren Mitglieder (ohne mich) mit geteiltem Plan, oder null (nicht angemeldet, keine Gruppe …). */
 function groupInfo(state) {
-  if (!sync.isConfigured() || !sync.getUser() || !state.profile.displayName || !state.training) return null;
+  const me = sync.expectedUserId();
+  if (!sync.isConfigured() || !me || !state.profile.displayName || !state.training) return null;
   const { data, groupId } = friendsView.friendsData();
   if (!data?.groups.length) return null;
   const g = data.groups.find((x) => x.id === groupId) || data.groups[0];
-  const me = sync.getUser().id;
   const friends = data.members.filter((m) => m.group_id === g.id && m.user_id !== me)
     .sort((a, b) => String(a.joined_at).localeCompare(String(b.joined_at)))
     .map((m) => ({ uid: m.user_id, name: m.display_name, plan: data.stats[m.user_id]?.stats?.plan || null }));
@@ -41,12 +45,14 @@ function groupInfo(state) {
 /** Karte auf Heute; ohne Gruppe die bisherige Karte (`fallback`). */
 export function card(state, ctx, fallback) {
   lastCtx = ctx;
-  if (!sync.isConfigured() || !sync.getUser() || !state.profile.displayName) return fallback();
+  shown = false;
+  if (!sync.isConfigured() || !sync.expectedUserId() || !state.profile.displayName) return fallback();
   const st = friendsView.friendsData();
   if (!st.data && !st.loading && !st.error) setTimeout(() => friendsView.load(ctx, { quiet: true }), 0);
   else friendsView.refreshIfOld(ctx);
   const gi = groupInfo(state);
   if (!gi) return fallback();
+  shown = true;
   const { g, groups, friends, sharing } = gi;
   const now = today();
 
@@ -83,15 +89,33 @@ export function card(state, ctx, fallback) {
   // Noch nichts festgelegt → kurzer Hinweis, wo man es tut
   const noLinks = sharing.length && !sharing.some((f) => Object.values(state.profile.together?.[f.uid] || {}).some((x) => x.length));
   const notSharing = friends.filter((f) => !f.plan?.plans.length).map((f) => f.name);
+  const next = noLinks ? '' : nextLine(state, sharing, now);
 
   return `<section class="card tight">
     <div class="card-head"><h3>${esc(t('tog.title'))}</h3>${sharing.length ? `<button class="link tiny" data-act="tg-open">${esc(t('tog.edit'))}</button>` : ''}</div>
     ${groups.length > 1 ? `<div class="chips">${groups.map((x) => `<button class="chip" data-act="tg-group" data-v="${esc(x.id)}" aria-pressed="${x.id === g.id}">${esc(x.name)}</button>`).join('')}</div>` : ''}
     ${sharing.length ? `${nav}<div class="tg-grid">${head}${rows}</div>${more}
-      <div class="tiny muted">${esc(t(noLinks ? 'tog.noLinks' : 'tog.legend'))}</div>`
+      <div class="tiny muted">${esc(t(noLinks ? 'tog.noLinks' : 'tog.legend'))}</div>${next}`
     : `<div class="small muted">${esc(t('tog.noShare', { group: g.name }))}</div>`}
     ${notSharing.length && sharing.length ? `<div class="tiny muted">${esc(t('tog.notSharing', { names: notSharing.join(', ') }))}</div>` : ''}
   </section>`;
+}
+
+/**
+ * Eine Zeile unter der Legende: das nächste gemeinsame Training ab heute, über alle Freunde der Gruppe (auch ausgeblendete)
+ * und den ganzen geteilten Zeitraum, nicht nur die angezeigte Woche (Wunsch Nutzer 6.12.).
+ */
+function nextLine(state, sharing, now) {
+  for (let i = 0; i < tg.DAYS_SHARED; i++) {
+    const k = addDays(now, i);
+    const mine = tg.myDay(state, k);
+    if (!mine) continue;
+    const who = sharing.filter((f) => { const x = tg.theirDay(f.plan, k); return x && tg.linkedIds(state.profile.together, f.uid, mine.id).includes(x.id); });
+    if (!who.length) continue;
+    const when = i === 0 ? t('common.today') : i === 1 ? t('tog.tomorrow') : shortDate(k);
+    return `<div class="small tg-next"><span class="muted">${esc(t('tog.next'))}</span> <b>${esc(when)}</b> · ${esc(t('tog.nextWith', { name: mine.n, names: who.map((f) => f.name).join(', ') }))}</div>`;
+  }
+  return `<div class="small muted tg-next">${esc(t('tog.nextNone'))}</div>`;
 }
 
 /** Fenster „Festlegen“: für eine Person pro eigenem Training ihre passenden Trainings antippen. */

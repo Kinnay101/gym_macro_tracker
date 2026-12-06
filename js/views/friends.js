@@ -21,6 +21,26 @@ let showJoin = false;
 let msg = null; // { key, error }
 let busy = false;
 let loadedAt = 0;
+let dataUid = null; // Konto, zu dem `data` gehört
+let stale = false; // `data` stammt aus dem Zwischenspeicher dieses Geräts, noch nicht neu geladen
+
+// Gruppen-Daten auf dem Gerät merken: beim Öffnen der App zeigt Heute sofort „Gemeinsame Trainings“, statt eine Sekunde
+// „Diese Woche“, bis Anmeldung und Gruppen geladen sind (Wunsch Nutzer 6.12.). Danach wird still neu geladen.
+const CACHE_KEY = 'gmt-friends-v1';
+try {
+  const c = JSON.parse(localStorage.getItem(CACHE_KEY));
+  if (c?.uid && c.data?.groups) { data = c.data; dataUid = c.uid; groupId = c.groupId || null; stale = true; }
+} catch { /* kein Zwischenspeicher */ }
+function saveCache() {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: dataUid, groupId, data })); } catch { /* voll – egal */ }
+}
+// Abgemeldet oder anderes Konto → gemerkte Gruppen weg (gehören dem vorherigen Konto)
+sync.onStatus((st) => {
+  if (data && (st.state === 'loggedOut' || (st.user && st.user.id !== dataUid))) {
+    data = null; dataUid = null; stale = false; groupId = null;
+    try { localStorage.removeItem(CACHE_KEY); } catch { /* egal */ }
+  }
+});
 
 export async function load(ctx, { quiet = false } = {}) {
   if (!sync.getUser() || loading) return;
@@ -29,7 +49,9 @@ export async function load(ctx, { quiet = false } = {}) {
   try {
     await social.publish().catch(() => {});
     data = await social.loadGroups();
+    dataUid = sync.getUser()?.id || null; stale = false;
     if (!data.groups.some((g) => g.id === groupId)) groupId = data.groups[0]?.id || null;
+    saveCache();
   } catch (e) {
     error = social.errorKey(e);
   }
@@ -38,10 +60,15 @@ export async function load(ctx, { quiet = false } = {}) {
 }
 
 /** Für die Karte „Gemeinsame Trainings“ auf Heute (gleiche Gruppen-Daten und gewählte Gruppe wie die Rangliste). */
-export const friendsData = () => ({ data, loading, error, groupId });
-export function chooseGroup(id) { groupId = id; }
-/** Daten älter als 5 Minuten → still neu laden (Pläne der Freunde ändern sich). */
-export function refreshIfOld(ctx) { if (data && !loading && Date.now() - loadedAt > 5 * 60e3) setTimeout(() => load(ctx, { quiet: true }), 0); }
+export const friendsData = () => {
+  const ok = data && dataUid === sync.expectedUserId();
+  return { data: ok ? data : null, stale: ok && stale, loading, error, groupId };
+};
+export function chooseGroup(id) { groupId = id; if (data) saveCache(); }
+/** Daten älter als 5 Minuten (oder nur gemerkt) → still neu laden (Pläne der Freunde ändern sich). */
+export function refreshIfOld(ctx) {
+  if (data && !loading && sync.getUser() && (stale || Date.now() - loadedAt > 5 * 60e3)) setTimeout(() => load(ctx, { quiet: true }), 0);
+}
 
 export function render(state, ctx) {
   if (!sync.isConfigured() || !sync.getUser()) {
@@ -55,6 +82,7 @@ export function render(state, ctx) {
       ${message()}<button class="btn primary" data-act="fr-save-name" ${busy ? 'disabled' : ''}>${esc(t('common.save'))}</button>`);
   }
   if (!data && !error) { if (!loading) setTimeout(() => load(ctx), 0); return card(`<div class="empty"><span class="spinner"></span></div>`); }
+  if (stale && !loading) setTimeout(() => load(ctx, { quiet: true }), 0); // gemerkte Daten zeigen, still neu laden
   if (error && !data) return card(`<div class="small">${esc(t(error))}</div><button class="btn" data-act="fr-reload">${esc(t('food.retry'))}</button>`);
 
   const groups = data.groups;

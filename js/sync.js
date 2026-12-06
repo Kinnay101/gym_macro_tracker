@@ -26,6 +26,14 @@ let applying = false;
 
 export function isConfigured() { return !!(SUPABASE_URL && SUPABASE_KEY) || !!client; }
 export function getUser() { return user; }
+/**
+ * Konto, das (vermutlich) angemeldet ist: solange die Anmeldung beim Start noch nicht geprüft ist (Supabase lädt erst),
+ * das Konto aus dem Sync-Gedächtnis – damit Heute nicht kurz die Ansicht ohne Konto zeigt (Wunsch Nutzer 6.12.).
+ */
+export function expectedUserId() {
+  if (user) return user.id;
+  return status.state === 'off' ? loadMeta()?.userId || null : null;
+}
 export function getClient() { return user ? client : null; }
 export function getStatus() { return { ...status, user }; }
 export function onStatus(fn) { listeners.add(fn); return () => listeners.delete(fn); }
