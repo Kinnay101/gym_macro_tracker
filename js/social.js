@@ -84,7 +84,8 @@ export function computeStats(state, now = today()) {
     }
     const from30 = addDays(now, -29);
     const recent = prs.filter((p) => p.date >= from30);
-    out.prs = { prs30: recent.length, recent: recent.slice(-3).reverse() };
+    // Neueste zuerst; bis 40 (ausklappbar in der Rangliste, 6.12.). Ältere App-Versionen lesen davon nur die ersten 3.
+    out.prs = { prs30: recent.length, recent: recent.slice(-40).reverse() };
   }
   return out;
 }
@@ -149,7 +150,7 @@ export function cleanStats(s) {
   if (v && n(v.kg7) != null) out.volume = { kg7: v.kg7, sets7: n(v.sets7, 10000) ?? 0 };
   const p = s.prs;
   if (p && n(p.prs30, 10000) != null) {
-    const recent = (Array.isArray(p.recent) ? p.recent : []).slice(0, 3)
+    const recent = (Array.isArray(p.recent) ? p.recent : []).slice(0, 40)
       .filter((x) => x && typeof x.name === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date || '')).map((x) => ({ name: x.name.slice(0, 120), date: x.date }));
     out.prs = { prs30: p.prs30, recent };
   }

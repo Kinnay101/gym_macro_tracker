@@ -73,7 +73,7 @@ function trainingCard(state, key) {
   }
   const cardioLine = cardioEdit.cardioLine(state, key);
   if (d.kind === 'rest') {
-    return `<section class="card"><div class="tiny muted">${esc(t('today.suggested'))} · ${esc(rhythmName(state))}</div><h2>${esc(d.sick ? `🤒 ${t('plan.sick')}` : d.shifted ? t('plan.pause') : t('training.rest'))}</h2>
+    return `<section class="card"><div class="tiny muted">${esc(t('today.suggested'))} · ${esc(rhythmName(state))}</div><h2>${esc(d.sick ? t('plan.sick') : d.shifted ? t('plan.pause') : t('training.rest'))}</h2>
       <div class="small muted">${esc(d.sick ? t('today.sickHint') : d.shifted ? t('plan.shiftedHint') : t('today.restHint'))}</div>${cardioLine}<a class="link" href="#/training">${esc(t('today.toTraining'))}</a></section>`;
   }
   const p = plans[d.planId];

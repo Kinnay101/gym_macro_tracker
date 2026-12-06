@@ -2,7 +2,7 @@
 import { esc, num, today, addDays, parseKey, dayKey, daysBetween, icon, I, weekStart } from '../util.js';
 import { t, monthName, shortDate, weekdayHeaders, longDate, weekdayShort, dayMonth } from '../i18n.js';
 import { historyFor, bestFor, setsByTarget, tracksOf, isUniTrack, trackBase } from '../workout.js';
-import { allExercises } from '../exercises.js';
+import { muscleLookup } from '../exercises.js';
 import { goals, sumEntries, dayEntries, kcalToKj } from '../nutrition.js';
 import { MUSCLES, dayPlan, planShort } from '../plan.js';
 import { header, seg, lineChart, barChart, trackLabel, energy, sheetHead, muscleSets } from '../ui.js';
@@ -30,9 +30,7 @@ function exerciseNames(state) {
  * Muskel aus der Übungsliste, sonst aus dem letzten Training mit der Übung (auch gelöschte Übungen im Verlauf).
  */
 function groupedExercises(state, names) {
-  const muscleOf = new Map();
-  for (const w of [...state.workouts].sort((a, b) => a.date.localeCompare(b.date))) for (const e of w.exercises) if (e.muscle) muscleOf.set(e.name.toLowerCase(), e.muscle);
-  for (const x of allExercises(state)) if (x.muscle) muscleOf.set(x.name.toLowerCase(), x.muscle);
+  const muscleOf = muscleLookup(state);
   const groups = new Map(MUSCLES.map((m) => [m, []]));
   const other = [];
   for (const n of names) (groups.get(muscleOf.get(trackBase(n).toLowerCase())) || other).push(n);
@@ -253,6 +251,8 @@ function calEnv(state) {
 
 // Ruhetag: Mond als SVG statt Emoji (Wunsch Nutzer 5.12.: kein Emoji, sieht überall gleich aus)
 const REST_ICON = icon(I.moon, 'icon rest-ico');
+// Krank: Thermometer statt Emoji (Wunsch Nutzer 6.12.: keine Emojis)
+const SICK_ICON = icon(I.thermo, 'icon rest-ico');
 
 /** Eine Kalender-Kachel: Tag, Kürzel (P1 …), Zustand (erledigt, geplant, verpasst, Ruhetag, krank, heute), Cardio-Punkt. */
 function calCell(state, k, env) {
@@ -263,8 +263,9 @@ function calCell(state, k, env) {
   let label = '';
   let planned = false;
   let rest = false;
+  let sick = false;
   if (w) { cls += ' k'; label = planShort(plans[w.planId]); }
-  else if (p?.sick) { cls += ' sick'; label = '🤒'; }
+  else if (p?.sick) { cls += ' sick'; sick = true; }
   else if (p && (k >= nowKey || k >= planStart)) {
     if (p.shifted) { cls += ' rest'; label = '↷'; }
     else if (p.kind === 'train') { cls += k < nowKey ? ' miss' : ' plan'; label = planShort(plans[p.planId]); planned = k >= nowKey; }
@@ -272,7 +273,7 @@ function calCell(state, k, env) {
   }
   if (k === nowKey) cls += ' today';
   const dot = cardio.has(k) ? '<i class="dot"></i>' : p && k >= nowKey && p.cardio.length ? '<i class="dot plan"></i>' : '';
-  const html = `<button type="button" class="${cls}" data-act="day-open" data-d="${k}" aria-label="${esc(longDate(k))}${rest ? ' · ' + esc(t('plan.rest')) : label && label !== '🤒' ? ' · ' + esc(label) : ''}"><span>${parseKey(k).getDate()}</span>${label ? `<small>${esc(label)}</small>` : rest ? REST_ICON : ''}${dot}</button>`;
+  const html = `<button type="button" class="${cls}" data-act="day-open" data-d="${k}" aria-label="${esc(longDate(k))}${rest ? ' · ' + esc(t('plan.rest')) : sick ? ' · ' + esc(t('plan.sick')) : label ? ' · ' + esc(label) : ''}"><span>${parseKey(k).getDate()}</span>${label ? `<small>${esc(label)}</small>` : rest ? REST_ICON : sick ? SICK_ICON : ''}${dot}</button>`;
   return { html, trained: !!w, planned };
 }
 
@@ -310,7 +311,7 @@ export function calendar(state) {
       <button class="icon-btn" data-act="month" data-v="1" ${monthOffset >= MONTHS_AHEAD ? 'disabled style="opacity:.35"' : ''} aria-label="${esc(t('common.next'))}">${icon(I.chevron)}</button></div>
     <div class="cal">${weekdayHeaders().map((h) => `<span class="h">${esc(h)}</span>`).join('')}${cells.join('')}</div>
     <div class="cal-legend tiny muted">
-      <span><i class="lg k"></i>${esc(t('progress.strength'))}</span><span><i class="lg plan"></i>${esc(t('progress.legendPlan'))}</span>
+      <span><i class="lg k"></i>${esc(t('progress.strength'))}</span><span><i class="lg plan"></i>${esc(t('progress.legendPlan'))}</span><span><i class="lg today"></i>${esc(t('progress.legendToday'))}</span>
       <span><i class="lg miss"></i>${esc(t('progress.legendMissed'))}</span><span><i class="lgdot"></i>${esc(t('progress.cardio'))}</span><span><i class="lgdot plan"></i>${esc(t('progress.legendCardioPlan'))}</span><span><i class="lg sick"></i>${esc(t('progress.legendSick'))}</span><span>${REST_ICON}${esc(t('progress.legendRest'))}</span>
     </div>
   </section>`;
@@ -344,7 +345,7 @@ export const actions = {
   },
   ...calendarActions,
 };
-export const inputs = { ...daySheet.inputs, 'ex-q'(el, ctx) { exQuery = el.value; ctx.refreshSheet(); } };
+export const inputs = { ...daySheet.inputs, ...friendsView.inputs, 'ex-q'(el, ctx) { exQuery = el.value; ctx.refreshSheet(); } };
 export const changes = {
   ...daySheet.changes,
   ex(el, ctx) { exName = el.value; ctx.render(); },

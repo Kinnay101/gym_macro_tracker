@@ -73,8 +73,10 @@ function setInputs(i, s, { uni, wide, ex, drop = null }) {
   const ids = `data-ex="${i}" data-set="${esc(s.id)}"${drop ? ` data-drop="${esc(drop.id)}"` : ''}`;
   const v = drop || s;
   const f = (name) => (drop ? 'd' + name : name);
-  const x2 = !!ruleOf(ex).x2;
-  const kgPh = !drop && x2 ? t('ex.kgSide') : 'kg';
+  const r = ruleOf(ex);
+  const x2 = !!r.x2;
+  // Körpergewicht: eingetragen wird nur das Zusatzgewicht → Feld „+kg“
+  const kgPh = !drop && x2 ? t('ex.kgSide') : 'bw' in r ? '+kg' : 'kg';
   return `<input class="input num" inputmode="decimal" enterkeyhint="next" data-in="${f('kg')}" ${ids} value="${v.kg ?? ''}" placeholder="${esc(kgPh)}" aria-label="${esc(drop ? t('active.dropKg') : x2 ? t('ex.x2Toggle') : 'kg')}">
     ${uni
     ? `<input class="input num" inputmode="numeric" enterkeyhint="next" data-in="${f('reps')}" ${ids} value="${v.reps ?? ''}" placeholder="${esc(drop ? 'L' : s.ph?.reps ?? 'L')}" aria-label="${esc(t('active.repsLeft'))}">
@@ -123,6 +125,7 @@ function exCard(state, ex, i, count) {
       <div class="meta small muted">${ex.useVar && ex.variant ? `<span class="tag accent">${esc(t('training.variant'))}</span> ` : ''}${mixState === 'all' ? `<span class="tag accent">${esc(t('active.uniShort'))}</span> ` : mixState === 'mixed' ? `<span class="tag accent">${esc(t('active.uniMixed'))}</span> ` : ''}${ex.extra ? `<span class="tag">${esc(t('active.extra'))}</span> ` : ''}${c.target ? `${esc(targetText(c.target))} · ` : ''}${esc(t('m.' + ex.muscle))}${c.note ? ` · ${esc(c.note)}` : ''}</div>
       <div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap">
         <button class="mini-pill" data-act="x2" data-ex="${i}" aria-pressed="${!!rule.x2}" title="${esc(t('ex.x2Toggle'))}">${esc(rule.x2 ? t('ex.x2Tag') : '×2')}</button>
+        ${'bw' in rule ? `<span class="tag ${rule.bw > 0 ? 'accent' : ''}" style="align-self:center">${esc(rule.bw > 0 ? t('active.bwTag', { kg: num(rule.bw, 1) }) : t('active.bwMissing'))}</span>` : ''}
         ${rule.base > 0 || rule.baseStd > 0 ? `<button class="mini-pill" data-act="base-open" data-ex="${i}" aria-pressed="${rule.baseStd != null && (rule.base || 0) !== rule.baseStd}" title="${esc(t('active.baseTitle'))}">${esc(t('ex.baseTag', { kg: num(rule.base || 0, 2) }))}</button>` : ''}</div>
       <div class="tiny muted" style="margin-top:2px">${best ? esc(t('active.best', { v: num(best.e1rm, 1) })) : esc(t('active.firstTime'))}</div></div>
       <div class="row" style="gap:6px">
@@ -243,7 +246,7 @@ export const actions = {
         const kg = parseNum(row.querySelector('[data-in="kg"]').value);
         const reps = parseNum(row.querySelector('[data-in="reps"]').value);
         const prev = prevSetFor(ctx.state, ex, s);
-        s.kg = kg ?? s.kg ?? prev?.kg ?? null;
+        s.kg = kg ?? s.kg ?? prev?.kg ?? ('bw' in ruleOf(ex) ? 0 : null); // Körpergewicht: leer = ohne Zusatzgewicht
         // Vorschlag als Platzhalter (+ Satz / + Aufwärmsatz) gilt beim Abhaken wie eingetippt
         s.reps = reps ?? s.reps ?? s.ph?.reps ?? prev?.reps ?? null;
         if (uni) {

@@ -33,7 +33,7 @@ export function dayPlanCard(state, date) {
   if (done) return '';
 
   const baseName = p.base.kind === 'train' && plans[p.base.planId] ? plans[p.base.planId].name : t('plan.rest');
-  const what = p.sick ? `🤒 ${t('plan.sick')}` : p.shifted ? t('plan.pause') : !tracked && past ? '–' : p.kind === 'train' ? plans[p.planId]?.name : t('plan.rest');
+  const what = p.sick ? t('plan.sick') : p.shifted ? t('plan.pause') : !tracked && past ? '–' : p.kind === 'train' ? plans[p.planId]?.name : t('plan.rest');
   let status = '';
   if (p.sick) status = t(p.sick === 'shift' && p.shifted ? 'plan.sickShifted' : 'plan.sickSkipped');
   else if (p.shifted) status = t('plan.shiftedHint');
@@ -60,7 +60,7 @@ export function dayPlanCard(state, date) {
     restBtns = `<div class="grid2">${b('dp-mark', 'shift', t('plan.restShift'))}${b('dp-mark', 'skip', t('plan.restSkip'))}</div>
       <div class="grid2">${b('dp-sick', 'shift', t('plan.sickShift'), 'sick')}${b('dp-sick', 'skip', t('plan.sickSkip'), 'sick')}</div>`;
   } else if (editable) {
-    restBtns = b('dp-sick', 'skip', `🤒 ${t('plan.sick')}`, 'sick');
+    restBtns = b('dp-sick', 'skip', t('plan.sick'), 'sick');
   }
   // Trainiert, aber nicht aufgezeichnet (vergessen, nur Uhr …) → als erledigt eintragen, Details später über „Bearbeiten“
   if (editable && !marked && p.kind === 'train' && date <= now) {
@@ -126,7 +126,7 @@ function rangeSheet() {
   return `${sheetHead(t('plan.rangeTitle'))}
     <div class="grid2"><label class="field">${esc(t('plan.rangeFrom'))}<input class="input" type="date" id="rg-from" value="${esc(r.from)}" min="${min}" max="${max}"></label>
       <label class="field">${esc(t('plan.rangeTo'))}<input class="input" type="date" id="rg-to" value="${esc(r.to)}" min="${min}" max="${max}"></label></div>
-    ${seg('rg-type', [['rest', t('plan.rest')], ['sick', `🤒 ${t('plan.sick')}`]], r.type)}
+    ${seg('rg-type', [['rest', t('plan.rest')], ['sick', t('plan.sick')]], r.type)}
     ${seg('rg-mode', [['shift', t('plan.modeShift')], ['skip', t('plan.modeSkip')]], r.mode)}
     <div class="tiny muted">${esc(t(r.mode === 'shift' ? 'plan.rangeHintShift' : 'plan.rangeHintSkip'))}</div>
     <div class="small" id="rg-err" style="color:var(--bad)"></div>

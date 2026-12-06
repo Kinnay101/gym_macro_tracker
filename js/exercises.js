@@ -5,10 +5,13 @@
 //   x2   = Gewicht wird pro Seite eingegeben (z. B. Maschine mit zwei Armen, zwei Kabelzüge) → bewegt = kg × 2
 //   base = festes Grundgewicht, das dazukommt (z. B. Langhantelstange 20 kg) → bewegt = kg + base
 //   uni  = Standard „einseitig (L/R)“, wenn die Übung im Training hinzugefügt wird
+//   bw   = Körpergewicht zählt dazu (Klimmzüge, Dips …): eingetragen wird nur das Zusatzgewicht (0 = ohne) → bewegt =
+//          Körpergewicht + kg. Das Körpergewicht (letzte Messung bis zum Trainingstag) steht als Zahl `bw` an der Übung
+//          im Training bzw. am gespeicherten Training – spätere Messungen ändern alte Trainings nicht (Wunsch Nutzer 5.12.).
 // Eingetippt und als „Zuletzt“ angezeigt wird immer der Wert wie an der Maschine (pro Seite / ohne Stange).
 // Volumen, 1RM, Bestwerte und Rangliste rechnen mit dem bewegten Gewicht: am gespeicherten Satz steht dafür `load`.
-import { uid } from './util.js';
-import { livePlans } from './plan.js';
+import { uid, today } from './util.js';
+import { livePlans, splitFor, defaultPlans } from './plan.js';
 
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
@@ -19,16 +22,26 @@ export function libEntry(state, name) {
 /** Einstellungen einer Übung (Standard: Gesamtgewicht, kein Grundgewicht). */
 export function exCfg(state, name) {
   const e = libEntry(state, name);
-  return { x2: !!e?.x2, base: e?.base > 0 ? e.base : null, uni: !!e?.uni, muscle: e?.muscle || null, target: e?.target || '' };
+  return { x2: !!e?.x2, base: e?.base > 0 ? e.base : null, bw: !!e?.bw, uni: !!e?.uni, muscle: e?.muscle || null, target: e?.target || '' };
 }
 
-/** Bewegtes Gewicht aus dem eingetippten Wert. `ex` = Übung mit x2/base (laufend oder gespeichert). */
+/** Bewegtes Gewicht aus dem eingetippten Wert. `ex` = Übung mit x2/base/bw (laufend oder gespeichert). */
 export function loadOf(ex, kg) {
   if (kg == null) return null;
-  const v = kg * (ex?.x2 ? 2 : 1) + (ex?.base > 0 ? ex.base : 0);
+  const v = kg * (ex?.x2 ? 2 : 1) + (ex?.base > 0 ? ex.base : 0) + (ex?.bw > 0 ? ex.bw : 0);
   return Math.round(v * 100) / 100;
 }
-export const hasLoadRule = (ex) => !!ex?.x2 || ex?.base > 0;
+export const hasLoadRule = (ex) => !!ex?.x2 || ex?.base > 0 || ex?.bw > 0;
+
+/** Körpergewicht an einem Tag: letzte Messung bis zu diesem Tag, sonst die erste danach; ohne Messung null. */
+export function weightOn(state, date) {
+  let before = null; let after = null;
+  for (const w of state.weights || []) {
+    if (!(w.kg > 0)) continue;
+    if (w.date <= date) { if (!before || w.date > before.date) before = w; } else if (!after || w.date < after.date) after = w;
+  }
+  return (before || after)?.kg ?? null;
+}
 
 /** Einstellungen einer Übung setzen (legt den Eintrag an, wenn nötig). */
 export function setLib(state, name, patch) {
@@ -52,6 +65,18 @@ export function deleteExercise(state, name) {
     for (const e of p.ex) if (e.variant && same(e.variant.name, name)) e.variant = null;
   }
   setLib(state, name, { hidden: true });
+}
+
+/**
+ * Muskelgruppe je Übungsname (klein geschrieben) → Map. Reihenfolge = Vorrang: Vorlage, gespeicherte Trainings (das
+ * neueste gewinnt), eigene Übungsliste. Die Vorlage hilft bei Übungen, die nur Freunde machen (Rangliste).
+ */
+export function muscleLookup(state) {
+  const m = new Map();
+  for (const p of defaultPlans()) for (const e of p.ex) for (const n of [e.name, e.variant?.name]) if (n) m.set(n.toLowerCase(), e.muscle);
+  for (const w of [...(state.workouts || [])].sort((a, b) => a.date.localeCompare(b.date))) for (const e of w.exercises || []) if (e.muscle && e.name) m.set(e.name.toLowerCase(), e.muscle);
+  for (const x of allExercises(state)) if (x.muscle) m.set(x.name.toLowerCase(), x.muscle);
+  return m;
 }
 
 /**
@@ -94,6 +119,19 @@ export function allExercises(state) {
   return [...map.values()].filter((x) => !x.lib?.hidden || x.plans.length).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
+/** Trainings des heute gültigen Splits, in denen die Übung vorkommt (auch als Variante) – in der Reihenfolge des Splits.
+ *  Für „In: …“ im Fenster „Übung bearbeiten“ (Wunsch Nutzer 5.12.: nur der aktuelle Split, keine alten Trainings). */
+export function splitPlansOf(state, name) {
+  const sp = splitFor(state, today());
+  const out = [];
+  for (const d of sp?.days || []) {
+    if (d.kind !== 'train') continue;
+    const p = (state.plans || []).find((x) => x.id === d.planId);
+    if (p && !out.includes(p.name) && (p.ex || []).some((e) => same(e.name, name) || same(e.variant?.name, name))) out.push(p.name);
+  }
+  return out;
+}
+
 /** Alle schon benutzten Ziele (z. B. „obere Brust“) für die Auswahlliste – aus Trainings, Varianten und Übungsliste. */
 export function allTargets(state, extra = []) {
   const set = new Map();
@@ -122,6 +160,8 @@ export function reapplyHistory(state, name, rule) {
       if (!same(ex.name, name)) continue;
       if (rule.x2) ex.x2 = true; else delete ex.x2;
       if (rule.base > 0) ex.base = rule.base; else delete ex.base;
+      const bw = rule.bw ? weightOn(state, w.date) : null; // Körpergewicht von damals
+      if (bw > 0) ex.bw = bw; else delete ex.bw;
       relLoad(ex);
     }
   }

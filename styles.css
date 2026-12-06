@@ -263,13 +263,14 @@ button.preview-day { width: 100%; background: none; border: 0; border-top: 1px s
 .cal .c small { font-size: .647rem; font-weight: 700; max-width: 100%; overflow: hidden; white-space: nowrap; }
 .cal .c.plan { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
 .cal .c.plan small { color: var(--accent); }
-/* Krank: rot hinterlegt mit 🤒 */
+/* Krank: rot hinterlegt mit Thermometer */
 .cal .c.sick { background: color-mix(in srgb, var(--bad) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 55%, transparent); color: var(--bad); opacity: 1; }
 .cal .c.sick small { font-size: .647rem; line-height: 1; }
 .cal-legend .lg.sick { background: color-mix(in srgb, var(--bad) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 55%, transparent); }
 .btn.sick { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line-2)); }
-.cal .c.today, .cal .c.plan.today { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); opacity: 1; }
-.cal .c.today > span { color: var(--accent); font-weight: 800; }
+/* Heute: heller Rahmen statt Orange – Orange heisst „geplant“ bzw. „trainiert“ (Meldung Nutzer 6.12.) */
+.cal .c.today, .cal .c.plan.today { box-shadow: inset 0 0 0 2px var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); opacity: 1; }
+.cal .c.today > span { color: var(--text); font-weight: 800; }
 .cal .c.k.today { background: var(--accent); box-shadow: inset 0 0 0 2px var(--text); }
 .cal .c.k.today > span { color: var(--on-accent); }
 .cal .c.miss small { text-decoration: line-through; opacity: .7; }
@@ -283,7 +284,8 @@ button.preview-day { width: 100%; background: none; border: 0; border-top: 1px s
 .cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .cal-legend .lg { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .cal-legend .lg.k { background: var(--accent); }
-.cal-legend .lg.plan { box-shadow: inset 0 0 0 1px var(--line-2); }
+.cal-legend .lg.plan { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.cal-legend .lg.today { box-shadow: inset 0 0 0 1.5px var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
 .cal-legend .lg.miss { box-shadow: inset 0 0 0 1px var(--line-2); background: linear-gradient(to top right, transparent 45%, var(--muted) 45% 55%, transparent 55%); }
 .cal-legend .lgdot { width: 6px; height: 6px; border-radius: 3px; background: var(--cardio); display: inline-block; }
 .cal-legend .lgdot.plan { background: none; box-shadow: inset 0 0 0 1.5px var(--cardio); }

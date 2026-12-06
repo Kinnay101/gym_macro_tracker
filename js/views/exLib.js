@@ -1,10 +1,9 @@
 // Übungen: Liste aller Übungen (Training → Übungen), Übung bearbeiten (Name, Muskel, kg pro Seite, Grundgewicht,
 // einseitig) und die Auswahl „Übung hinzufügen“ im laufenden Training.
-import { esc, num, icon, I, parseNum } from '../util.js';
+import { esc, num, icon, I, parseNum, today } from '../util.js';
 import { t, shortDate } from '../i18n.js';
 import { MUSCLES, livePlans } from '../plan.js';
-import { allExercises, libEntry, setLib, renameExercise, loadOf, historyCount, reapplyHistory, targetList, deleteExercise } from '../exercises.js';
-import { bestFor } from '../workout.js';
+import { allExercises, libEntry, setLib, renameExercise, loadOf, historyCount, reapplyHistory, targetList, deleteExercise, splitPlansOf, weightOn } from '../exercises.js';
 import { sheetHead } from '../ui.js';
 
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(label)}</option>`;
@@ -13,6 +12,7 @@ const muscleSelect = (attrs, value) => `<select class="input" ${attrs}>${MUSCLES
 function tags(x) {
   const lib = x.lib || {};
   return [lib.x2 ? `<span class="tag accent">${esc(t('ex.x2Tag'))}</span>` : '', lib.base > 0 ? `<span class="tag">${esc(t('ex.baseTag', { kg: num(lib.base, 2) }))}</span>` : '',
+    lib.bw ? `<span class="tag accent">${esc(t('ex.bwTag'))}</span>` : '',
     lib.uni ? `<span class="tag">${esc(t('active.uniShort'))}</span>` : ''].filter(Boolean).join(' ');
 }
 
@@ -22,7 +22,7 @@ export function libCards(state) {
   const byMuscle = MUSCLES.map((m) => [m, list.filter((x) => (x.muscle || 'core') === m)]).filter(([, xs]) => xs.length);
   const rows = (xs) => xs.map((x) => `<button type="button" class="item item-btn" data-act="xl-edit" data-name="${esc(x.name)}">
       <div class="grow" style="min-width:0"><div style="font-weight:600">${esc(x.name)} ${tags(x)}</div>
-        <div class="meta ellipsis">${esc(x.plans.length ? t('ex.inPlans', { list: x.plans.join(', ') }) : t('ex.notInPlan'))}${x.last ? ` · ${esc(t('ex.lastDone', { date: shortDate(x.last) }))}` : ''}</div></div>${icon(I.chevron)}</button>`).join('');
+        <div class="meta ellipsis">${esc(x.plans.length ? t('ex.inPlans', { list: x.plans.join(', ') }) : t('ex.notInPlan'))}</div></div>${icon(I.chevron)}</button>`).join('');
   return `<section class="card tight"><div class="card-head"><h3>${esc(t('ex.title'))}</h3><button class="link small" data-act="xl-new">+ ${esc(t('ex.new'))}</button></div>
       <div class="tiny muted">${esc(t('ex.libHint'))}</div></section>
     ${byMuscle.length ? byMuscle.map(([m, xs]) => `<section class="card tight"><div class="card-head"><h3>${esc(t('m.' + m))}</h3><span class="small muted">${num(xs.length)}</span></div><div class="list">${rows(xs)}</div></section>`).join('')
@@ -35,15 +35,15 @@ let draft = null;
 
 function editSheet(state) {
   if (!draft) return null;
-  const info = draft.from ? allExercises(state).find((x) => x.name.toLowerCase() === draft.from.toLowerCase()) : null;
-  const best = draft.from ? bestFor(state, draft.from) : null;
-  const ex = { x2: draft.x2, base: draft.base };
-  const sample = draft.x2 || draft.base > 0 ? t('ex.example', { typed: num(20, 2), load: num(loadOf(ex, 20), 2) }) : '';
+  const inSplit = draft.from ? splitPlansOf(state, draft.from) : null; // nur der aktuelle Split (Wunsch Nutzer 5.12.)
+  const sample = sampleText(state);
   const canDelete = !!draft.from && !draft.onPick;
   return `${sheetHead(draft.from ? t('ex.editTitle') : t('ex.new'))}
     <label class="field">${esc(t('ex.name'))}<input class="input" data-in="xl-name" value="${esc(draft.name)}" maxlength="60" autocomplete="off" ${draft.from ? '' : 'autofocus'}></label>
     <div class="grid2"><label class="field">${esc(t('ex.muscle'))}${muscleSelect('data-in="xl-muscle"', draft.muscle)}</label>
       <label class="field">${esc(t('ex.target'))}<input class="input" data-in="xl-target" data-combo="ex-targets" value="${esc(draft.target || '')}" maxlength="40" placeholder="${esc(t('plan.target'))}" autocomplete="off"></label>${targetList(state)}</div>
+    <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" data-in="xl-bw" ${draft.bw ? 'checked' : ''} style="margin-top:3px">
+      <span><b>${esc(t('ex.bw'))}</b><br><span class="tiny muted">${esc(t('ex.bwHint'))}</span></span></label>
     <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" data-in="xl-x2" ${draft.x2 ? 'checked' : ''} style="margin-top:3px">
       <span><b>${esc(t('ex.x2'))}</b><br><span class="tiny muted">${esc(t('ex.x2Hint'))}</span></span></label>
     <label class="field">${esc(t('ex.base'))}<input class="input" data-in="xl-base" inputmode="decimal" value="${draft.base ?? ''}" placeholder="0"></label>
@@ -51,7 +51,7 @@ function editSheet(state) {
     <div class="small" id="xl-sample" style="color:var(--accent)">${esc(sample)}</div>
     <label class="row small" style="gap:8px;align-items:flex-start"><input type="checkbox" data-in="xl-uni" ${draft.uni ? 'checked' : ''} style="margin-top:3px">
       <span><b>${esc(t('plan.uni'))}</b>${draft.onPick ? '' : `<br><span class="tiny muted">${esc(t('ex.uniHint'))}</span>`}</span></label>
-    ${info ? `<div class="tiny muted">${esc(info.plans.length ? t('ex.inPlans', { list: info.plans.join(', ') }) : t('ex.notInPlan'))}${info.count ? ` · ${esc(t('ex.timesN', { n: info.count }))}` : ''}${info.last ? ` · ${esc(t('ex.lastDone', { date: shortDate(info.last) }))}` : ''}${best ? ` · ${esc(t('active.best', { v: num(best.e1rm, 1) }))}` : ''}</div>` : ''}
+    ${inSplit ? `<div class="tiny muted">${esc(inSplit.length ? t('ex.inPlans', { list: inSplit.join(', ') }) : t('ex.notInSplit'))}</div>` : ''}
     <div class="sheet-actions"><div class="small" id="xl-err" style="color:var(--bad)"></div>
       <button class="btn primary block" data-act="xl-save">${esc(draft.onPick ? t('ex.addToWorkout') : t('common.save'))}</button>
       ${canDelete ? `<button class="btn danger block" data-act="xl-delete">${icon(I.trash)} ${esc(t('ex.delete'))}</button>` : ''}</div>`;
@@ -60,7 +60,7 @@ function editSheet(state) {
 function openEdit(ctx, name, { onPick = null, prefill = '', muscle = 'chest' } = {}) {
   const info = name ? allExercises(ctx.state).find((x) => x.name.toLowerCase() === name.toLowerCase()) : null;
   const lib = name ? libEntry(ctx.state, name) : null;
-  draft = { from: name || null, name: name || prefill, muscle: info?.muscle || muscle, target: lib?.target || (name ? planTarget(ctx.state, name) : ''), x2: !!lib?.x2, base: lib?.base ?? null, uni: !!lib?.uni, onPick };
+  draft = { from: name || null, name: name || prefill, muscle: info?.muscle || muscle, target: lib?.target || (name ? planTarget(ctx.state, name) : ''), x2: !!lib?.x2, base: lib?.base ?? null, bw: !!lib?.bw, uni: !!lib?.uni, onPick };
   draft.targetBefore = draft.target;
   const initial = JSON.stringify({ ...draft, onPick: null });
   // Wie die Trainings-Bearbeitung: nur ✕ oder Speichern schliessen; mit Änderungen erst nachfragen
@@ -79,11 +79,19 @@ function planTarget(state, name) {
   return '';
 }
 
-function updateSample() {
+/** Rechenbeispiel unter den Einstellungen; mit Körpergewicht: 10 kg Zusatz + letzte Messung (ohne Messung: Hinweis). */
+function sampleText(state) {
+  if (!draft) return '';
+  const bw = draft.bw ? weightOn(state, today()) : null;
+  if (draft.bw && !bw) return t('ex.bwNoWeight');
+  const ex = { x2: draft.x2, base: draft.base, bw };
+  const typed = draft.bw ? 10 : 20;
+  return draft.x2 || draft.base > 0 || bw ? t('ex.example', { typed: num(typed, 2), load: num(loadOf(ex, typed), 2) }) : '';
+}
+
+function updateSample(state) {
   const el = document.getElementById('xl-sample');
-  if (!el || !draft) return;
-  const ex = { x2: draft.x2, base: draft.base };
-  el.textContent = draft.x2 || draft.base > 0 ? t('ex.example', { typed: num(20, 2), load: num(loadOf(ex, 20), 2) }) : '';
+  if (el && draft) el.textContent = sampleText(state);
 }
 
 /**
@@ -92,7 +100,7 @@ function updateSample() {
  */
 export async function askHistory(ctx, name, old, next) {
   if (!name) return false;
-  const changed = !!old?.x2 !== !!next.x2 || (old?.base || null) !== (next.base > 0 ? next.base : null);
+  const changed = !!old?.x2 !== !!next.x2 || (old?.base || null) !== (next.base > 0 ? next.base : null) || !!old?.bw !== !!next.bw;
   const n = historyCount(ctx.state, name);
   if (!changed || !n) return false;
   return ctx.confirm(t('ex.historyAsk', { name, n }), t('ex.historyYes'), { destructive: false, cancelLabel: t('ex.historyNo') });
@@ -136,7 +144,7 @@ export const actions = {
     const reapply = await askHistory(ctx, draft.from, old, d);
     ctx.update((s) => {
       if (renamed) renameExercise(s, d.from, name);
-      if (reapply) reapplyHistory(s, name, { x2: !!d.x2, base: d.base });
+      if (reapply) reapplyHistory(s, name, { x2: !!d.x2, base: d.base, bw: !!d.bw });
       // Muskel auch in den Trainings übernehmen, damit Fortschritt (Sätze pro Muskel) stimmt; geändertes Ziel ebenso
       const target = (d.target || '').trim();
       const targetChanged = target !== (d.targetBefore || '').trim();
@@ -146,7 +154,7 @@ export const actions = {
           if (targetChanged && e.variant?.name?.toLowerCase() === name.toLowerCase()) e.variant.target = target || null;
         }
       }
-      setLib(s, name, { name, muscle: d.muscle, x2: !!d.x2, base: d.base > 0 ? d.base : null, uni: !!d.uni, ...(target ? { target } : { target: null }) });
+      setLib(s, name, { name, muscle: d.muscle, x2: !!d.x2, base: d.base > 0 ? d.base : null, bw: !!d.bw, uni: !!d.uni, ...(target ? { target } : { target: null }) });
     }, d.onPick ? { silent: true } : undefined);
     draft = null;
     ctx.closeSheet();
@@ -186,12 +194,13 @@ export const actions = {
 export const inputs = {
   'xl-name'(el) { if (draft) draft.name = el.value; },
   'xl-target'(el) { if (draft) draft.target = el.value; },
-  'xl-base'(el) { if (draft) { draft.base = parseNum(el.value); updateSample(); } },
+  'xl-base'(el, ctx) { if (draft) { draft.base = parseNum(el.value); updateSample(ctx.state); } },
   'xp-q'(el, ctx) { if (picker) { picker.q = el.value; ctx.refreshSheet(); } },
 };
 
 export const changes = {
   'xl-muscle'(el) { if (draft) draft.muscle = el.value; },
-  'xl-x2'(el) { if (draft) { draft.x2 = el.checked; updateSample(); } },
+  'xl-x2'(el, ctx) { if (draft) { draft.x2 = el.checked; updateSample(ctx.state); } },
+  'xl-bw'(el, ctx) { if (draft) { draft.bw = el.checked; updateSample(ctx.state); } },
   'xl-uni'(el) { if (draft) draft.uni = el.checked; },
 };
