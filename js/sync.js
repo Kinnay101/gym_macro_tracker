@@ -7,6 +7,8 @@
 //     Beim allerersten Sync eines Geräts gewinnt der Server (sonst würde ein leeres Gerät z. B. das Profil überschreiben).
 //  2. Hochladen: alle Dokumente, die sich seit dem letzten Sync geändert haben oder gelöscht wurden.
 // Gesynct wird beim Start, kurz nach jeder Änderung, beim Zurückkehren in die App und jede Minute.
+// Nur hochgeladen (flush) wird sofort nach „Training speichern“ und beim Verlassen der App (Wunsch Nutzer 8.12.:
+// wer die App direkt nach dem Speichern schliesst, hatte das Training sonst nur auf dem Handy).
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import * as store from './store.js';
 import { toDocs, applyDoc, finishDocs, fingerprint, SPLIT_KINDS, DOCS_VERSION } from './docs.js';
@@ -23,6 +25,12 @@ let timer = null;
 let running = null;
 let again = false;
 let applying = false;
+let leaving = false; // App geht gerade in den Hintergrund → Anfragen mit keepalive (laufen weiter, auch wenn die Seite einfriert)
+const KEEPALIVE_MAX = 60000; // Browser erlauben keepalive nur bis 64 KB Inhalt
+function leaveFetch(url, opts = {}) {
+  const size = typeof opts.body === 'string' ? opts.body.length : Infinity;
+  return fetch(url, leaving && size < KEEPALIVE_MAX ? { ...opts, keepalive: true } : opts);
+}
 
 export function isConfigured() { return !!(SUPABASE_URL && SUPABASE_KEY) || !!client; }
 export function getUser() { return user; }
@@ -78,6 +86,7 @@ export async function init() {
     const lib = await loadLib();
     client = lib.createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
+      global: { fetch: leaveFetch },
     });
   } catch (e) {
     console.warn('Supabase nicht geladen', e);
@@ -113,7 +122,10 @@ async function start() {
   setStatus({ state: user ? 'idle' : 'loggedOut' });
 
   store.onSave(() => { if (!applying && user) schedule(3000); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(500); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { leaving = false; schedule(500); } else leave();
+  });
+  window.addEventListener('pagehide', leave);
   window.addEventListener('online', () => schedule(500));
   setInterval(() => { if (document.visibilityState === 'visible') schedule(0); }, 60000);
   if (user) schedule(0);
@@ -123,6 +135,32 @@ export function schedule(ms) {
   if (!user || !client) return;
   clearTimeout(timer);
   timer = setTimeout(() => { syncNow().catch(() => {}); }, ms);
+}
+
+function leave() { leaving = true; flush().catch(() => {}); }
+
+/**
+ * Sofort hochladen, ohne vorher herunterzuladen (geht schneller – beim Verlassen der App bleibt nur wenig Zeit).
+ * Lokale Änderungen gewinnen ohnehin; das Herunterladen holt der nächste normale Sync nach.
+ */
+export function flush() {
+  if (!user || !client) return Promise.resolve();
+  clearTimeout(timer);
+  if (running) { again = true; return running; }
+  running = (async () => {
+    try {
+      await push();
+      setStatus({ state: 'idle', lastSync: new Date().toISOString(), error: null });
+    } catch (e) {
+      console.warn('Hochladen fehlgeschlagen', e);
+      setStatus({ state: navigator.onLine === false ? 'offline' : 'error', error: e.message || String(e) });
+      throw e;
+    } finally {
+      running = null;
+      if (again) { again = false; schedule(0); } // währenddessen angefragter Sync
+    }
+  })();
+  return running;
 }
 
 /** Jetzt synchronisieren. Läuft schon einer, wird danach direkt noch einer gemacht. */

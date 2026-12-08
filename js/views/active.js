@@ -6,6 +6,7 @@ import { current, blankSet, blankDrop, lastSetsFor, bestFor, finishWorkout, fini
 import { sheetHead, seg } from '../ui.js';
 import { CARDIO_TYPES } from './training.js';
 import * as exLib from './exLib.js';
+import * as sync from '../sync.js';
 
 export const immersive = true; // ohne untere Navigation
 
@@ -440,6 +441,7 @@ export const actions = {
     }, 0);
     ctx.closeSheet();
     ctx.update((s) => { finishWorkout(s); }, { silent: true });
+    sync.flush().catch(() => {}); // sofort ins Konto, nicht erst nach 3 s (App wird oft direkt danach geschlossen)
     ctx.go('training');
     ctx.toast(prs === 1 ? t('active.savedPr1') : prs ? t('active.savedPr', { n: prs }) : t('active.saved'));
   },
