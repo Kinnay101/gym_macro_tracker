@@ -273,13 +273,25 @@ export function workoutMinutes(w) {
   return w.minutes ?? null;
 }
 
+/**
+ * Laufendes Training seit mindestens 4 Std. offen → wohl vergessen zu beenden. Auf Heute/Training erscheint dann ein
+ * Hinweis mit „Speichern“ (Wunsch Nutzer 8.12.: Trainings gingen verloren, weil sie nie gespeichert wurden).
+ */
+export const STALE_MS = 4 * 3600000;
+export function isStale(a, now = Date.now()) {
+  return !!a?.startedAt && now - new Date(a.startedAt).getTime() >= STALE_MS;
+}
+
 export function finishWorkout(state) {
   const a = state.active;
   if (!a) return null;
+  // Erst Stunden später gespeichert → Ende = zuletzt abgehakter Satz (`lastAt`), sonst unbekannt; sonst stünde
+  // eine Dauer von z. B. 20 Std. am Training
+  const finishedAt = isStale(a) ? (a.lastAt || null) : new Date().toISOString();
   // Am selben Tag schon „ohne Details“ eingetragen oder von der Uhr übernommen → das echte Training ersetzt es
   state.workouts = state.workouts.filter((x) => !(x.date === a.date && !x.exercises.length && (x.quick || x.source === 'watch')));
   const exercises = collectExercises(a);
-  const w = { id: a.id, planId: a.planId, date: a.date, startedAt: a.startedAt, finishedAt: new Date().toISOString(), note: a.note, exercises };
+  const w = { id: a.id, planId: a.planId, date: a.date, startedAt: a.startedAt, finishedAt, note: a.note, exercises };
   state.workouts.push(w);
   if (a.cardio && a.cardio.minutes > 0 && a.cardio.minutes <= 600) { // negative/unsinnige Minuten nicht speichern
     state.cardio.push({ id: uid(), workoutId: a.id, date: a.date, type: a.cardio.type, minutes: a.cardio.minutes, km: a.cardio.km > 0 && a.cardio.km <= 300 ? a.cardio.km : null, after: true });

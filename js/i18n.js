@@ -34,7 +34,7 @@ const de = {
   'calc.e1rm.title': 'Geschätztes 1RM und Bestwerte',
   'calc.e1rm.body': '1RM = geschätztes Maximum für 1 Wiederholung: Gewicht × (1 + Wdh ÷ 30). Beispiel: 80 kg × 8 ≈ 101 kg.\nBestwert (PR): höheres 1RM als je zuvor bei dieser Übung.\nAufwärm- und Dropsätze zählen nicht. Einseitig zählt die schwächere Seite.',
   'calc.volume.title': 'Volumen und Sätze',
-  'calc.volume.body': 'Volumen = Gewicht × Wiederholungen, alle Arbeitssätze zusammen (Dropsätze zählen mit).\nSätze pro Muskel: Arbeitssätze der letzten 7 Tage.\nSätze im Split: alle geplanten Sätze des ganzen Splits, ohne optionale Übungen.\nGespeichert werden nur abgehakte Sätze.',
+  'calc.volume.body': 'Volumen = Gewicht × Wiederholungen, alle Arbeitssätze zusammen (Dropsätze zählen mit).\nSätze pro Muskel: Arbeitssätze der letzten 7 Tage.\nSätze im Split: alle geplanten Sätze des ganzen Splits, ohne optionale Übungen.\nGespeichert werden nur abgehakte Sätze. Läuft ein Training seit 4 Std., erinnert die App ans Speichern.',
   'calc.days.title': 'Trainingstage: gemacht, Ruhetag, verpasst',
   'calc.days.body': 'Gemacht: an dem Tag ist ein Training gespeichert (auch ohne Details oder von der Uhr).\nRuhetag: laut Split frei oder auf Pause gesetzt.\nVerpasst: geplanter Tag ohne Training. Der Plan läuft trotzdem weiter – ausser du verschiebst.\nKrank: zählt weder als verpasst noch als Ruhetag.',
   'calc.friends.title': 'Rangliste mit Freunden',
@@ -84,7 +84,7 @@ const de = {
 
   'today.macros': 'Kalorien und Makros', 'today.left': '{unit} übrig', 'today.over': '{unit} zu viel', 'today.ofGoal': 'von {goal}',
   'today.setGoals': 'Tipp: Unter Körper Grösse, Alter und Gewicht eintragen – dann wird dein Tagesziel berechnet.',
-  'today.running': 'Training läuft', 'today.continue': 'Weiter', 'today.doneToday': 'Heute erledigt', 'today.suggested': 'Heute vorgeschlagen',
+  'today.running': 'Training läuft', 'today.staleHint': 'Läuft seit {when} – vergessen zu beenden? Gespeichert werden nur abgehakte Sätze.', 'today.staleSave': 'Speichern', 'today.yesterdayLc': 'gestern', 'today.continue': 'Weiter', 'today.doneToday': 'Heute erledigt', 'today.suggested': 'Heute vorgeschlagen',
   'today.restHint': 'Cardio geht trotzdem.', 'today.toTraining': 'Zum Training', 'today.week': 'Diese Woche', 'today.weekLegend': '● Cardio', 'today.meals': 'Mahlzeiten',
 
   'rhythm.full': 'Volle Woche', 'rhythm.light': 'Locker', 'rhythm.fullSub': '6 Trainings · 1 Pause', 'rhythm.lightSub': '3 Trainings · 1 Pause',
@@ -327,7 +327,7 @@ const en = {
   'calc.e1rm.title': 'Estimated 1RM and records',
   'calc.e1rm.body': '1RM = estimated max for 1 rep: weight × (1 + reps ÷ 30). Example: 80 kg × 8 ≈ 101 kg.\nRecord (PR): a higher 1RM than ever before for this exercise.\nWarm-up and drop sets don’t count. Unilateral: the weaker side counts.',
   'calc.volume.title': 'Volume and sets',
-  'calc.volume.body': 'Volume = weight × reps, all working sets together (drop sets included).\nSets per muscle: working sets of the last 7 days.\nSets in split: all planned sets of the whole split, without optional exercises.\nOnly checked sets are saved.',
+  'calc.volume.body': 'Volume = weight × reps, all working sets together (drop sets included).\nSets per muscle: working sets of the last 7 days.\nSets in split: all planned sets of the whole split, without optional exercises.\nOnly checked sets are saved. If a workout has been running for 4 hours, the app reminds you to save it.',
   'calc.days.title': 'Training days: done, rest, missed',
   'calc.days.body': 'Done: a workout is saved that day (also without details or from the watch).\nRest day: free in the split or set to rest.\nMissed: a planned day without a workout. The plan still continues – unless you shift it.\nSick: counts neither as missed nor as rest.',
   'calc.friends.title': 'Ranking with friends',
@@ -377,7 +377,7 @@ const en = {
 
   'today.macros': 'Calories and macros', 'today.left': '{unit} left', 'today.over': '{unit} over', 'today.ofGoal': 'of {goal}',
   'today.setGoals': 'Tip: enter height, age and weight under Body to calculate your daily goal.',
-  'today.running': 'Workout in progress', 'today.continue': 'Continue', 'today.doneToday': 'Done today', 'today.suggested': 'Suggested today',
+  'today.running': 'Workout in progress', 'today.staleHint': 'Running since {when} – forgot to finish? Only checked sets are saved.', 'today.staleSave': 'Save', 'today.yesterdayLc': 'yesterday', 'today.continue': 'Continue', 'today.doneToday': 'Done today', 'today.suggested': 'Suggested today',
   'today.restHint': 'Cardio is still fine.', 'today.toTraining': 'Go to training', 'today.week': 'This week', 'today.weekLegend': '● Cardio', 'today.meals': 'Meals',
 
   'rhythm.full': 'Full week', 'rhythm.light': 'Easy', 'rhythm.fullSub': '6 workouts · 1 rest', 'rhythm.lightSub': '3 workouts · 1 rest',

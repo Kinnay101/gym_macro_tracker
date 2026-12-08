@@ -6,7 +6,7 @@ import { startWorkout, volume, workingSets, setText, workoutMinutes } from '../w
 import * as workoutEdit from './workoutEdit.js';
 import { header, seg, sheetHead, watchSourceName, energy, cardioIcon } from '../ui.js';
 import { healthWorkoutsBetween, watchStatsFor } from '../health.js';
-import { rhythmName } from './today.js';
+import { rhythmName, runningCard } from './today.js';
 import * as daySheet from './daySheet.js';
 import * as planEdit from './planEdit.js';
 import { calendar, calendarActions } from './progress.js';
@@ -50,9 +50,7 @@ export function render(state, params) {
 }
 
 function todayCard(state, d, plans) {
-  if (state.active) {
-    return `<section class="card"><div class="tiny muted">${esc(t('today.running'))}</div><div class="card-head"><h2>${esc(plans[state.active.planId]?.name || '')}</h2><a class="btn primary" href="#/active">${esc(t('today.continue'))}</a></div></section>`;
-  }
+  if (state.active) return runningCard(state);
   if (d.kind === 'done') {
     return `<section class="card"><div class="tiny muted">${esc(t('today.doneToday'))}</div><h2>${esc(plans[d.planId]?.name || '')}</h2>
       <button class="btn" data-act="other">${esc(t('training.another'))}</button></section>`;

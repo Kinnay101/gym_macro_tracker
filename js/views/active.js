@@ -205,6 +205,8 @@ function withEx(ctx, i, fn, opts) {
   ctx.update((s) => { const ex = s[KEY()]?.exercises[i]; if (ex) fn(ex, s); }, opts);
 }
 function setsOf(ex) { return ex.useVar && ex.variant ? ex.varSets : ex.sets; }
+/** Zeit des zuletzt abgehakten Satzes – Ende des Trainings, falls es erst Stunden später gespeichert wird (isStale). */
+function touch(st) { if (mode === 'live' && st.active) st.active.lastAt = new Date().toISOString(); }
 
 // „Weiter“ auf der Ziffern-Tastatur: ins nächste Satz-Feld springen (kg → Wdh → nächster Satz)
 document.addEventListener('keydown', (e) => {
@@ -215,9 +217,14 @@ document.addEventListener('keydown', (e) => {
   if (next) { next.focus(); next.select?.(); } else e.target.blur();
 });
 
-export function mounted() {
+// #/active?finish=1 (Knopf „Speichern“ im Hinweis „Training läuft noch“): Fenster „Training beenden?“ einmal öffnen
+let finishShown = false;
+export function enter() { finishShown = false; }
+
+export function mounted(view, ctx) {
   clearInterval(timer);
   if (mode === 'edit') return;
+  if (ctx?.params?.finish && !finishShown && ctx.state.active) { finishShown = true; ctx.openSheet(finishSheet); }
   timer = setInterval(() => {
     const el = document.getElementById('timer');
     const a = window.__gmt?.store.get().active;
@@ -236,7 +243,7 @@ function withHint(s, reps, repsR) {
 export const actions = {
   check(el, ctx) {
     let blocked = false;
-    withEx(ctx, +el.dataset.ex, (ex) => {
+    withEx(ctx, +el.dataset.ex, (ex, st) => {
       const s = setsOf(ex).find((x) => x.id === el.dataset.set);
       if (!s) return;
       // Abhaken ohne eingetippte Werte = „gleich wie letztes Mal“: leere Felder mit dem Satz vom letzten Mal füllen
@@ -257,6 +264,7 @@ export const actions = {
       // Ohne Wiederholungen (und ohne Vorwert) wäre der Satz leer → nicht abhaken, Feld zum Eintragen öffnen (K10)
       if (!s.done && (!s.reps || (uni && !s.repsR))) { blocked = true; return; }
       s.done = !s.done;
+      if (s.done) touch(st);
     });
     if (blocked) {
       // Seite wurde neu gezeichnet → Feld im neuen Inhalt suchen (leeres Wdh-Feld zuerst)
@@ -462,12 +470,12 @@ export const inputs = {
 function patchSet(ctx, el, field) {
   // Still speichern: kein Neuzeichnen, damit die Tastatur offen bleibt
   let done = null;
-  withEx(ctx, +el.dataset.ex, (ex) => {
+  withEx(ctx, +el.dataset.ex, (ex, st) => {
     const s = setsOf(ex).find((x) => x.id === el.dataset.set);
     if (!s) return;
     s[field] = parseNum(el.value);
     // Wiederholungen eingetragen = Satz gemacht (einseitig: beide Seiten); gelöscht = wieder offen
-    if (field === 'reps' || field === 'repsR') { s.done = s.reps > 0 && (!isUniSet(ex, s) || s.repsR > 0); done = s.done; }
+    if (field === 'reps' || field === 'repsR') { s.done = s.reps > 0 && (!isUniSet(ex, s) || s.repsR > 0); done = s.done; if (done) touch(st); }
   }, { silent: true });
   if (done != null) {
     const row = el.closest('.set-row');

@@ -1,9 +1,9 @@
 // Heute: Kalorien & Makros, heutiges Training, Woche, Mahlzeiten, Gewicht
-import { esc, num, today, weekStart, icon, I } from '../util.js';
-import { t, longDate, shortDate } from '../i18n.js';
+import { esc, num, today, weekStart, icon, I, dayKey, addDays } from '../util.js';
+import { t, longDate, shortDate, lang } from '../i18n.js';
 import { goals, sumEntries, dayEntries, MEALS, currentWeight } from '../nutrition.js';
 import { schedule, planMuscles, activeSplit } from '../plan.js';
-import { startWorkout } from '../workout.js';
+import { startWorkout, isStale } from '../workout.js';
 import { healthWorkoutsBetween, isIOS, runShortcut } from '../health.js';
 import * as hc from '../healthConnect.js';
 import { header, ring, bar, energy, energyUnit, healthSourceName } from '../ui.js';
@@ -61,12 +61,30 @@ function weightNotice(state, g) {
     <button class="icon-btn" data-act="weight-notice-ok" aria-label="${esc(t('common.close'))}">${icon(I.x)}</button></div></section>`;
 }
 
-function trainingCard(state, key) {
-  if (state.active) {
-    const plan = state.plans.find((p) => p.id === state.active.planId);
+/**
+ * Karte „Training läuft“ (Heute und Training). Seit 4 Std. offen → Hinweis „vergessen zu beenden?“ mit „Speichern“
+ * (öffnet „Training beenden?“) und „Weiter“ (Wunsch Nutzer 8.12.).
+ */
+export function runningCard(state) {
+  const a = state.active;
+  const plan = state.plans.find((p) => p.id === a.planId);
+  if (!isStale(a)) {
     return `<section class="card"><div class="card-head"><div><div class="tiny muted">${esc(t('today.running'))}</div><h2>${esc(plan?.name || '')}</h2></div>
       <a class="btn primary" href="#/active">${esc(t('today.continue'))}</a></div></section>`;
   }
+  const start = new Date(a.startedAt);
+  const time = start.toLocaleTimeString(lang() === 'en' ? 'en-GB' : 'de-CH', { hour: '2-digit', minute: '2-digit' });
+  const k = dayKey(start);
+  // „seit 14:05“ (heute), „seit gestern, 18:05“, sonst mit Datum
+  const when = k === today() ? time : `${k === addDays(today(), -1) ? t('today.yesterdayLc') : shortDate(k)}, ${time}`;
+  return `<section class="card stale-card"><div class="tiny muted">${esc(t('today.running'))}</div><h2>${esc(plan?.name || '')}</h2>
+    <div class="small">${esc(t('today.staleHint', { when }))}</div>
+    <div class="row" style="gap:8px;margin-top:10px"><a class="btn primary grow" href="#/active?finish=1">${esc(t('today.staleSave'))}</a>
+      <a class="btn grow" href="#/active">${esc(t('today.continue'))}</a></div></section>`;
+}
+
+function trainingCard(state, key) {
+  if (state.active) return runningCard(state);
   const [d] = schedule(state, key, 3);
   const plans = Object.fromEntries(state.plans.map((p) => [p.id, p]));
   if (d.kind === 'done') {
