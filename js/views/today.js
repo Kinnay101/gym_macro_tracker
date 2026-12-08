@@ -1,7 +1,7 @@
-// Heute: Kalorien & Makros, heutiges Training, Woche, Mahlzeiten, Gewicht
+// Heute: Kalorien & Makros, heutiges Training, Mahlzeiten, Aktivität & Schlaf, Gemeinsame Trainings (bzw. Woche)
 import { esc, num, today, weekStart, icon, I, dayKey, addDays } from '../util.js';
 import { t, longDate, shortDate, lang } from '../i18n.js';
-import { goals, sumEntries, dayEntries, MEALS, currentWeight } from '../nutrition.js';
+import { goals, sumEntries, dayEntries } from '../nutrition.js';
 import { schedule, planMuscles, activeSplit } from '../plan.js';
 import { startWorkout, isStale } from '../workout.js';
 import { healthWorkoutsBetween, isIOS, runShortcut } from '../health.js';
@@ -39,11 +39,12 @@ export function render(state, params, ctx) {
     ${g.isDefault ? `<a class="card tight" href="#/body" style="color:inherit"><span class="small hint">${esc(t('today.setGoals'))}</span></a>` : ''}
     ${weightNotice(state, g)}
     ${trainingCard(state, key)}
-    ${together.card(state, ctx, () => weekCard(state, key))}
+    ${mealsCard()}
     ${healthCard(state, key)}
-    ${mealsCard(state, key, entries)}
-    ${weightCard(state)}
+    ${together.card(state, ctx, () => weekCard(state, key))}
   `;
+  // Reihenfolge (Wunsch Nutzer 8.12.): Ring, Training, Mahlzeiten, Aktivität & Schlaf, Gemeinsame Trainings.
+  // Die Gewicht-Karte ist weg (Gewicht unter „Körper“).
 }
 
 /**
@@ -157,23 +158,13 @@ function staleHint(state) {
 }
 const dayKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-function mealsCard(state, key, entries) {
-  const rows = MEALS.map((m) => {
-    const list = entries.filter((e) => e.meal === m);
-    const kcal = list.reduce((s, e) => s + e.n.kcal, 0);
-    // „ · “ statt Komma: BLV-Namen enthalten selbst Kommas („Vollmilch, UHT“) – sonst lesen sich 3 Einträge wie 5
-    const names = list.map((e) => e.name).join(' · ') || t('food.nothingYet');
-    return `<div class="item"><a class="grow" href="#/food" style="color:inherit"><div style="font-weight:600">${esc(t('meal.' + m))}</div><div class="meta ellipsis">${esc(names)}</div></a>
-      <span class="small muted">${list.length ? energy(state, kcal) : '–'}</span>
-      <a class="icon-btn" href="#/food/add?meal=${m}" aria-label="${esc(t('food.addTo', { meal: t('meal.' + m) }))}">${icon(I.plus)}</a></div>`;
-  }).join('');
-  return `<section class="card tight"><h3>${esc(t('today.meals'))}</h3><div class="list">${rows}</div></section>`;
-}
-
-function weightCard(state) {
-  const kg = currentWeight(state);
-  return `<a class="card tight" href="#/body" style="color:inherit"><div class="row between"><div><div class="tiny muted">${esc(t('body.weight'))}</div>
-    <div class="big">${kg ? num(kg, 1) + ' kg' : '–'}</div></div><span class="link">${esc(kg ? t('body.addWeight') : t('body.firstWeight'))}</span></div></a>`;
+/**
+ * Nur Titel und ein Plus als schneller Weg zum Hinzufügen, ohne Liste der Mahlzeiten (Wunsch Nutzer 8.12.).
+ * Die Mahlzeit wählt das Fenster nach Uhrzeit vor, oben lässt sie sich umstellen.
+ */
+function mealsCard() {
+  return `<section class="card tight"><div class="card-head"><h3>${esc(t('today.meals'))}</h3>
+      <a class="icon-btn" href="#/food/add" aria-label="${esc(t('today.addFood'))}">${icon(I.plus)}</a></div></section>`;
 }
 
 export const inputs = { ...daySheet.inputs };

@@ -65,6 +65,15 @@ export const friendsData = () => {
   return { data: ok ? data : null, stale: ok && stale, loading, error, groupId };
 };
 export function chooseGroup(id) { groupId = id; if (data) saveCache(); }
+/**
+ * Gruppen in der selbst gewählten Reihenfolge (`profile.groupOrder`, auf „Gemeinsame Trainings“ per Lang-Drücken und
+ * Ziehen, Wunsch Nutzer 8.12.); neue Gruppen hinten in der Reihenfolge vom Server.
+ */
+export function orderGroups(state, groups) {
+  const order = state.profile.groupOrder || [];
+  const pos = (g) => { const i = order.indexOf(g.id); return i < 0 ? order.length : i; };
+  return groups.map((g, i) => ({ g, i })).sort((a, b) => pos(a.g) - pos(b.g) || a.i - b.i).map((x) => x.g);
+}
 /** Daten älter als 5 Minuten (oder nur gemerkt) → still neu laden (Pläne der Freunde ändern sich). */
 export function refreshIfOld(ctx) {
   if (data && !loading && sync.getUser() && (stale || Date.now() - loadedAt > 5 * 60e3)) setTimeout(() => load(ctx, { quiet: true }), 0);
@@ -85,7 +94,7 @@ export function render(state, ctx) {
   if (stale && !loading) setTimeout(() => load(ctx, { quiet: true }), 0); // gemerkte Daten zeigen, still neu laden
   if (error && !data) return card(`<div class="small">${esc(t(error))}</div><button class="btn" data-act="fr-reload">${esc(t('food.retry'))}</button>`);
 
-  const groups = data.groups;
+  const groups = orderGroups(state, data.groups); // gleiche Reihenfolge wie auf Heute
   if (!groups.length || showJoin) return joinOrCreate(groups.length > 0);
   const g = groups.find((x) => x.id === groupId) || groups[0];
   const members = data.members.filter((m) => m.group_id === g.id);
@@ -176,11 +185,14 @@ function board(state, members) {
       }
       return v;
     });
-    liftList = [...map.values()].sort((a, b) => b.who.length - a.who.length || b.mine - a.mine || a.name.localeCompare(b.name, 'de'));
-    if (!map.has(liftName)) liftName = liftList[0]?.key || null;
+    // Nur Übungen, die mindestens zwei machen – allein gibt es nichts zu vergleichen (Wunsch Nutzer 8.12.)
+    liftList = [...map.values()].filter((x) => x.who.length >= 2)
+      .sort((a, b) => b.who.length - a.who.length || b.mine - a.mine || a.name.localeCompare(b.name, 'de'));
+    if (!liftList.some((x) => x.key === liftName)) liftName = liftList[0]?.key || null;
     const cur = map.get(liftName);
     extra = cur ? `<button type="button" class="input pick-btn" data-act="fr-lift-pick" aria-label="${esc(t('progress.exercise'))}">
-        <span class="grow ellipsis">${esc(trackLabel(cur.name))}</span><span class="tiny muted" style="flex:none">${esc(t(cur.who.length === 1 ? 'friends.liftWho1' : 'friends.liftWhoN', { n: cur.who.length }))}</span>${icon(I.down)}</button>` : '';
+        <span class="grow ellipsis">${esc(trackLabel(cur.name))}</span><span class="tiny muted" style="flex:none">${esc(t('friends.liftWhoN', { n: cur.who.length }))}</span>${icon(I.down)}</button>` : '';
+    if (!cur) return `<section class="card tight"><div class="empty">${esc(t('friends.noCommonLift'))}</div></section>`;
     ranked = rows.map((r, i) => ({ ...r, v: liftName ? vals[i][liftName] ?? null : null }))
       .map((r) => ({ ...r, label: r.v != null ? `×${num(r.v, 2)}` : null, sub: r.v != null ? t('friends.ratioSub') : null }));
   } else if (cat === 'consistency') {
@@ -216,8 +228,8 @@ function board(state, members) {
 }
 
 /**
- * Auswahlfenster Übung: Suche, nach Muskelgruppe gegliedert wie beim 1RM (Wunsch Nutzer 6.12.), in jeder Gruppe zuerst
- * die Übungen, die mehrere machen; darunter jeweils, wer sie macht. Muskel aus der eigenen Übungsliste bzw. der Vorlage,
+ * Auswahlfenster Übung: Suche, nach Muskelgruppe gegliedert wie beim 1RM (Wunsch Nutzer 6.12.), nur Übungen, die
+ * mindestens zwei machen (8.12.), die mit den meisten zuerst; darunter jeweils, wer sie macht. Muskel aus der eigenen Übungsliste bzw. der Vorlage,
  * sonst „Andere“ (Muskeln der Freunde werden nicht geteilt).
  */
 function liftSheet(state) {

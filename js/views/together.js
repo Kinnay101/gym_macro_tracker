@@ -29,17 +29,22 @@ sync.onStatus((st) => {
   if ((!data || stale) && !loading && !error) friendsView.load(lastCtx, { quiet: true });
 });
 
+// Gewählte Gruppe nur hier (nicht die der Rangliste): beim Öffnen der App immer die Gruppe ganz links, die
+// Reihenfolge legt man selbst per Lang-Drücken und Ziehen fest (Wunsch Nutzer 8.12.)
+let tgGroup = null;
+
 /** Gewählte Gruppe und deren Mitglieder (ohne mich) mit geteiltem Plan, oder null (nicht angemeldet, keine Gruppe …). */
 function groupInfo(state) {
   const me = sync.expectedUserId();
   if (!sync.isConfigured() || !me || !state.profile.displayName || !state.training) return null;
-  const { data, groupId } = friendsView.friendsData();
+  const { data } = friendsView.friendsData();
   if (!data?.groups.length) return null;
-  const g = data.groups.find((x) => x.id === groupId) || data.groups[0];
+  const groups = friendsView.orderGroups(state, data.groups);
+  const g = groups.find((x) => x.id === tgGroup) || groups[0];
   const friends = data.members.filter((m) => m.group_id === g.id && m.user_id !== me)
     .sort((a, b) => String(a.joined_at).localeCompare(String(b.joined_at)))
     .map((m) => ({ uid: m.user_id, name: m.display_name, plan: data.stats[m.user_id]?.stats?.plan || null }));
-  return { g, groups: data.groups, friends, sharing: friends.filter((f) => f.plan?.plans.length) };
+  return { g, groups, friends, sharing: friends.filter((f) => f.plan?.plans.length) };
 }
 
 /** Karte auf Heute; ohne Gruppe die bisherige Karte (`fallback`). */
@@ -93,7 +98,7 @@ export function card(state, ctx, fallback) {
 
   return `<section class="card tight">
     <div class="card-head"><h3>${esc(t('tog.title'))}</h3>${sharing.length ? `<button class="link tiny" data-act="tg-open">${esc(t('tog.edit'))}</button>` : ''}</div>
-    ${groups.length > 1 ? `<div class="chips">${groups.map((x) => `<button class="chip" data-act="tg-group" data-v="${esc(x.id)}" aria-pressed="${x.id === g.id}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+    ${groups.length > 1 ? `<div class="chips">${groups.map((x) => `<button class="chip" data-act="tg-group" data-tg-chip data-v="${esc(x.id)}" aria-pressed="${x.id === g.id}">${esc(x.name)}</button>`).join('')}</div>` : ''}
     ${sharing.length ? `${nav}<div class="tg-grid">${head}${rows}</div>${more}
       <div class="tiny muted">${esc(t(noLinks ? 'tog.noLinks' : 'tog.legend'))}</div>${next}`
     : `<div class="small muted">${esc(t('tog.noShare', { group: g.name }))}</div>`}
@@ -140,6 +145,84 @@ function sheet(state) {
     <button class="btn primary" data-act="tg-save">${esc(t('common.save'))}</button>`;
 }
 
+/**
+ * Gruppen umsortieren (Wunsch Nutzer 8.12.): Gruppe 0,4 s lang drücken, dann nach links/rechts ziehen. Die Gruppe ganz
+ * links wird beim Öffnen gezeigt. Gespeichert in `profile.groupOrder` (wird mitsynchronisiert). Bewegt sich der Finger
+ * vor Ablauf der Zeit, ist es ein normales Scrollen; ein kurzer Tipp wählt die Gruppe wie bisher.
+ */
+const HOLD_MS = 400;
+let drag = null; // { chip, box, id, x0, y0, x, y, active, gx, gy, timer }
+let swallowClick = false;
+
+function dragStart(d) {
+  if (!d.chip.isConnected) { drag = null; return; }
+  d.active = true;
+  const r = d.chip.getBoundingClientRect();
+  d.gx = d.x - r.left; d.gy = d.y - r.top; // Griffpunkt im Chip
+  d.chip.classList.add('dragging');
+  try { d.chip.setPointerCapture(d.id); } catch { /* egal */ }
+  navigator.vibrate?.(15);
+}
+
+function dragMove(d) {
+  // Liegt der Finger über einer anderen Gruppe, rückt die gezogene an deren Stelle
+  const over = [...d.box.querySelectorAll('[data-tg-chip]')].find((c) => {
+    if (c === d.chip) return false;
+    const r = c.getBoundingClientRect();
+    return d.x >= r.left && d.x <= r.right && d.y >= r.top - 6 && d.y <= r.bottom + 6;
+  });
+  if (over) {
+    const after = d.chip.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+    d.box.insertBefore(d.chip, after ? over.nextSibling : over);
+  }
+  d.chip.style.transform = '';
+  const r = d.chip.getBoundingClientRect();
+  d.chip.style.transform = `translate(${d.x - d.gx - r.left}px, ${d.y - d.gy - r.top}px)`;
+}
+
+function dragEnd(save) {
+  const d = drag;
+  drag = null;
+  if (!d) return;
+  clearTimeout(d.timer);
+  if (!d.active) return;
+  swallowClick = true; // der Klick nach dem Loslassen soll die Gruppe nicht wählen
+  setTimeout(() => { swallowClick = false; }, 350);
+  d.chip.classList.remove('dragging');
+  d.chip.style.transform = '';
+  if (!lastCtx || !d.chip.isConnected) return;
+  const ids = [...d.box.querySelectorAll('[data-tg-chip]')].map((c) => c.dataset.v);
+  const old = friendsView.orderGroups(lastCtx.state, friendsView.friendsData().data?.groups || []).map((g) => g.id);
+  if (!save || ids.join() === old.join()) { lastCtx.render(); return; }
+  tgGroup = null; // gezeigt wird jetzt die Gruppe ganz links
+  lastCtx.update((s) => { s.profile.groupOrder = ids; });
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => {
+    const chip = e.target.closest?.('[data-tg-chip]');
+    if (!chip || e.button > 0 || drag) return;
+    const d = { chip, box: chip.parentElement, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, active: false };
+    d.timer = setTimeout(() => dragStart(d), HOLD_MS);
+    drag = d;
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = drag;
+    if (!d || e.pointerId !== d.id) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (!d.active) { if (Math.hypot(d.x - d.x0, d.y - d.y0) > 8) dragEnd(false); return; }
+    e.preventDefault();
+    dragMove(d);
+  });
+  document.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.id) dragEnd(true); });
+  document.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) dragEnd(false); });
+  // Während des Ziehens nicht scrollen (passive: false, sonst wirkt preventDefault nicht)
+  document.addEventListener('touchmove', (e) => { if (drag?.active) e.preventDefault(); }, { passive: false });
+  // Lang drücken soll kein Kontextmenü / keine Textauswahl öffnen
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-tg-chip]')) e.preventDefault(); });
+  window.addEventListener('click', (e) => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); swallowClick = false; } }, true);
+}
+
 export const actions = {
   'tg-open'(el, ctx) {
     pick = null;
@@ -150,7 +233,7 @@ export const actions = {
   'tg-pick'(el, ctx) { pick = el.dataset.v; ctx.refreshSheet(); },
   'tg-more'(el, ctx) { showAll = !showAll; ctx.render(); },
   'tg-week'(el, ctx) { const v = Number(el.dataset.v); weekOff = v ? Math.max(0, Math.min(WEEKS_AHEAD, weekOff + v)) : 0; ctx.render(); },
-  'tg-group'(el, ctx) { friendsView.chooseGroup(el.dataset.v); ctx.render(); },
+  'tg-group'(el, ctx) { tgGroup = el.dataset.v; ctx.render(); },
   'tg-link'(el, ctx) {
     if (!draft || !pick) return;
     const { p, v } = el.dataset;
