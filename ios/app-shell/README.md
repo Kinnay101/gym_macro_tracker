@@ -31,8 +31,10 @@ Es gibt keinen Mac – gebaut wird in der Cloud mit GitHub Actions (macOS, für 
 - `.github/workflows/ios-build.yml` übersetzt die App für den Simulator (ohne Signatur) bei jeder Änderung unter `ios/`.
   Zeigt nur, ob der Code baut.
 - `.github/workflows/ios-testflight.yml` signiert die App und lädt sie nach TestFlight hoch – nur von Hand gestartet
-  (GitHub → Actions → „iPhone-App nach TestFlight“ → Run workflow). Signiert wird per „Cloud Signing“ von Apple über den
-  API-Schlüssel: kein Zertifikat, kein Profil im Repo. Build-Nummer = Nummer des Workflow-Laufs.
+  (GitHub → Actions → „iPhone-App nach TestFlight“ → Run workflow). Signiert wird mit einem eigenen „Apple Distribution“-
+  Zertifikat aus den Secrets (nur für den Lauf in einem eigenen Schlüsselbund); das Profil holt Xcode über den
+  API-Schlüssel. Apples „Cloud Signing“ allein ging nicht: App Store Connect meldete „Invalid Signature“ (9.12.).
+  Kein Zertifikat, kein Profil im Repo. Build-Nummer = Nummer des Workflow-Laufs.
 
 Lokal auf einem Mac: `brew install xcodegen`, dann in diesem Ordner `xcodegen generate` und `GymMacro.xcodeproj` öffnen.
 
@@ -57,9 +59,14 @@ Lokal auf einem Mac: `brew install xcodegen`, dann in diesem Ordner `xcodegen ge
 
    Danach die `.p8`-Datei löschen (auch aus „Downloads“ und dem Papierkorb) – nie in OneDrive, Chat oder Mail.
    Geht der Schlüssel verloren oder an Fremde: in App Store Connect widerrufen und neu erstellen.
-6. **Hochladen:** GitHub → Actions → „iPhone-App nach TestFlight“ → Run workflow. Nach 5–30 Min. erscheint der Build in
+6. **Verteilungs-Zertifikat:** privater Schlüssel und Anfrage liegen in `%USERPROFILE%\.gym-macro-signing\ios\`
+   (nie in OneDrive). developer.apple.com → Certificates → „+“ → **Apple Distribution** → die Datei
+   `GymMacroDistribution.certSigningRequest` hochladen → `distribution.cer` in denselben Ordner speichern. Daraus
+   entstehen `dist.p12`, `DIST_P12_BASE64.txt` und `DIST_P12_PASSWORD.txt` → zwei Secrets `DIST_P12_BASE64` und
+   `DIST_P12_PASSWORD` (Inhalt der Textdateien). Läuft nach einem Jahr ab oder geht verloren: widerrufen, neu erstellen.
+7. **Hochladen:** GitHub → Actions → „iPhone-App nach TestFlight“ → Run workflow. Nach 5–30 Min. erscheint der Build in
    App Store Connect → TestFlight.
-7. **Tester:** TestFlight → Interne Tests → Gruppe anlegen, dich hinzufügen → auf dem iPhone die App **TestFlight**
+8. **Tester:** TestFlight → Interne Tests → Gruppe anlegen, dich hinzufügen → auf dem iPhone die App **TestFlight**
    installieren und die Einladung annehmen. Freunde ohne Zugang zum Team: Externe Tests (öffentlicher Link,
    erster Build braucht eine kurze Prüfung durch Apple).
 
