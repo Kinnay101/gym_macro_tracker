@@ -2,7 +2,7 @@
 // Trainings-Editor (Übungen) und fester Cardio-Plan (Wochentage). Wird von Heute, Training und Fortschritt benutzt.
 import { esc, num, today, addDays, icon, I, parseNum, uid, daysBetween } from '../util.js';
 import { t, weekdayShort, longDate } from '../i18n.js';
-import { dayPlan, activeSplit, cyclePos, planShort, newPlan, newSplit, planMuscles, MUSCLES, CARDIO_TYPES, splitById, restartAt, removeRestart, markDay, unmarkDay, markRange, indexOfPlan, liveSplits, livePlans, editableFrom, reviseSplit, deleteSplit, deletePlan, addWeekly, updateWeekly, removeWeekly, currentWeekly } from '../plan.js';
+import { dayPlan, activeSplit, cyclePos, planShort, newPlan, newSplit, planMuscles, MUSCLES, CARDIO_TYPES, splitById, restartAt, removeRestart, unmarkDay, markRange, indexOfPlan, liveSplits, livePlans, editableFrom, reviseSplit, deleteSplit, deletePlan, addWeekly, updateWeekly, removeWeekly, currentWeekly } from '../plan.js';
 import { sheetHead, seg } from '../ui.js';
 import { targetList } from '../exercises.js';
 import { splitName } from './today.js';
@@ -44,46 +44,44 @@ export function dayPlanCard(state, date) {
   // Anderes Training (heute und später): ein Link öffnet die Auswahl – mit Häkchen „Plan danach damit fortsetzen“
   // (= Neu-Ausrichtung ab hier) oder nur an diesem Tag (dayChoice). Ruhetag geht über die Knöpfe oben.
   const sp = splitById(state, p.splitId);
-  const other = !past && !p.shifted && !p.sick
-    ? `<button class="link tiny" style="align-self:flex-start" data-act="dp-other" data-d="${esc(date)}">${esc(t('plan.otherLink'))}</button>` : '';
-  const unchoose = p.chosen && p.kind === 'train'
-    ? `<button class="btn sm" data-act="dp-unchoose" data-d="${esc(date)}">${esc(t('plan.unchoose', { name: baseName }))}</button>` : '';
+  const btn = (act, label, cls = '', extra = '') => `<button class="btn sm ${cls}" data-act="${act}" data-d="${esc(date)}" ${extra}>${label}</button>`;
+  const other = !past && !p.shifted && !p.sick ? btn('dp-other', esc(t('plan.otherLink'))) : '';
+  const unchoose = p.chosen && p.kind === 'train' ? btn('dp-unchoose', esc(t('plan.unchoose', { name: baseName }))) : '';
 
-  // Ruhetag / krank (auch nachträglich, bis 60 Tage zurück): je zwei Knöpfe – Plan rückt nach oder Training fällt weg.
+  // Ruhetag / krank (auch nachträglich, bis 60 Tage zurück): zwei kurze Knöpfe öffnen das Fenster „Ruhetag oder krank“
+  // (Plan rückt nach / Training fällt weg, auch mehrere Tage am Stück). Bis v119 waren das vier Knöpfe mit langen,
+  // umbrechenden Texten und ein kleiner Link „Mehrere Tage“ – unübersichtlich und schwer zu treffen (Wunsch Nutzer 9.12.).
   // An Ruhetagen laut Split nur „krank“ (es gibt nichts zu verschieben). Bereits eingetragen → aufheben.
-  const b = (act, mode, label, cls = '') => `<button class="btn sm ${cls}" data-act="${act}" data-d="${esc(date)}" data-mode="${mode}">${esc(label)}</button>`;
   const marked = p.sick || p.shifted || (p.chosen && p.kind === 'rest');
+  const off = (type, mode) => btn('dp-range', esc(t(type === 'sick' ? 'plan.sick' : 'plan.rest')), type === 'sick' ? 'sick' : '', `data-type="${type}" data-mode="${mode}"`);
   let restBtns = '';
   if (marked && !done) {
-    restBtns = b('dp-unmark', '', p.sick ? t('plan.unsick') : p.shifted ? t('plan.unshift') : t('plan.unrest', { name: baseName }));
+    restBtns = btn('dp-unmark', esc(p.sick ? t('plan.unsick') : p.shifted ? t('plan.unshift') : t('plan.unrest', { name: baseName })));
   } else if (editable && p.kind === 'train' && (tracked || !past)) {
-    restBtns = `<div class="grid2">${b('dp-mark', 'shift', t('plan.restShift'))}${b('dp-mark', 'skip', t('plan.restSkip'))}</div>
-      <div class="grid2">${b('dp-sick', 'shift', t('plan.sickShift'), 'sick')}${b('dp-sick', 'skip', t('plan.sickSkip'), 'sick')}</div>`;
+    restBtns = `<div class="grid2">${off('rest', 'shift')}${off('sick', 'shift')}</div>`;
   } else if (editable) {
-    restBtns = b('dp-sick', 'skip', t('plan.sick'), 'sick');
+    restBtns = off('sick', 'skip');
   }
   // Trainiert, aber nicht aufgezeichnet (vergessen, nur Uhr …) → als erledigt eintragen, Details später über „Bearbeiten“
-  if (editable && !marked && p.kind === 'train' && date <= now) {
-    restBtns = `<button class="btn sm" data-act="dp-quick-done" data-d="${esc(date)}">✓ ${esc(t('plan.quickDone'))}</button>` + restBtns;
-  }
-  if (editable || marked) restBtns += `<button class="link tiny" style="align-self:flex-start" data-act="dp-range" data-d="${esc(date)}">${esc(t('plan.rangeOpen'))}</button>`;
+  const quick = editable && !marked && p.kind === 'train' && date <= now
+    ? btn('dp-quick-done', `${icon(I.check)} ${esc(t('plan.quickDone'))}`) : '';
 
   // Geplantes Cardio nur für heute und kommende Tage; für vergangene Tage zählt nur, was gemacht wurde
   const cardio = past ? '' : plannedCardioList(state, date, { withDelete: true });
   const addCardio = past ? '' : `<div class="row" style="gap:8px">
-      <select class="input grow" id="dp-ctype">${CARDIO_TYPES.map((c) => opt(c, t('cardio.' + c), c === 'run')).join('')}</select>
+      <select class="input grow" id="dp-ctype" aria-label="${esc(t('plan.cardio'))}">${CARDIO_TYPES.map((c) => opt(c, t('cardio.' + c), c === 'run')).join('')}</select>
       <input class="input" id="dp-cmin" inputmode="numeric" style="width:64px" value="30" aria-label="min"><span class="small muted">min</span>
-      <button class="btn sm" data-act="dp-cardio-add" data-d="${esc(date)}">${icon(I.plus)}</button></div>`;
+      <button class="icon-btn" data-act="dp-cardio-add" data-d="${esc(date)}" aria-label="${esc(t('plan.cardio'))}">${icon(I.plus)}</button></div>`;
 
-  const unrestart = p.restarted ? `<button class="btn sm" data-act="dp-unrestart" data-d="${esc(date)}">${esc(t('plan.unrestart'))}</button>` : '';
+  const unrestart = p.restarted ? btn('dp-unrestart', esc(t('plan.unrestart'))) : '';
+  const actions = [quick, restBtns, unrestart, unchoose, other].filter(Boolean).join('');
 
-  return `<section class="card tight"><div class="card-head"><h3>${esc(t('plan.title'))}</h3><span class="tiny muted">${esc(splitName(sp || activeSplit(state)))}</span></div>
-    <div class="row between"><b>${esc(what || '')}</b>${done ? `<span class="tag accent">${esc(t('training.done'))}</span>` : ''}</div>
+  // Titel = was geplant ist (z. B. „Pull 1“); vor dem Plan-Start gab es keinen Plan → nur „Plan“ statt „–“
+  const noPlan = !tracked && past;
+  return `<section class="card tight day-plan"><div class="card-head"><h3>${esc(noPlan ? t('plan.title') : what || '')}</h3><span class="tiny muted">${noPlan ? '' : `${esc(t('plan.title'))} · `}${esc(splitName(sp || activeSplit(state)))}</span></div>
     ${status ? `<div class="tiny muted">${esc(status)}</div>` : ''}
-    ${restBtns}
-    ${unrestart}${unchoose}
-    ${other}
-    ${cardio || addCardio ? `<div class="small" style="font-weight:600">${esc(t('plan.cardio'))}</div>${cardio ? `<div class="list">${cardio}</div>` : ''}${addCardio}` : ''}
+    ${actions ? `<div class="stack" style="gap:8px">${actions}</div>` : ''}
+    ${cardio || addCardio ? `<div class="day-plan-cardio"><div class="small" style="font-weight:600">${esc(t('plan.cardio'))}</div>${cardio ? `<div class="list">${cardio}</div>` : ''}${addCardio}</div>` : ''}
   </section>`;
 }
 
@@ -118,17 +116,27 @@ function keepRange() {
   if (to) rangeDraft.to = to;
 }
 
+/**
+ * Fenster „Ruhetag oder krank“ (seit v120 der einzige Weg, auch für einen einzelnen Tag): Art, Plan rückt nach /
+ * Training fällt weg, Von–Bis (Standard: nur dieser Tag). `after` = danach zurück (z. B. Tagesübersicht wieder öffnen).
+ */
+export function openRange(ctx, date, type = 'rest', mode = 'shift', after = null) {
+  rangeDraft = { from: date, to: date, type, mode, after };
+  ctx.openSheet(rangeSheet, { guard: () => { const a = rangeDraft?.after; rangeDraft = null; if (a) setTimeout(a, 0); return true; } });
+}
+
 function rangeSheet() {
   const r = rangeDraft;
   if (!r) return null;
   const min = addDays(today(), -MAX_BACK);
   const max = addDays(today(), 90);
   return `${sheetHead(t('plan.rangeTitle'))}
-    <div class="grid2"><label class="field">${esc(t('plan.rangeFrom'))}<input class="input" type="date" id="rg-from" value="${esc(r.from)}" min="${min}" max="${max}"></label>
-      <label class="field">${esc(t('plan.rangeTo'))}<input class="input" type="date" id="rg-to" value="${esc(r.to)}" min="${min}" max="${max}"></label></div>
     ${seg('rg-type', [['rest', t('plan.rest')], ['sick', t('plan.sick')]], r.type)}
-    ${seg('rg-mode', [['shift', t('plan.modeShift')], ['skip', t('plan.modeSkip')]], r.mode)}
-    <div class="tiny muted">${esc(t(r.mode === 'shift' ? 'plan.rangeHintShift' : 'plan.rangeHintSkip'))}</div>
+    <div class="stack" style="gap:6px">${seg('rg-mode', [['shift', t('plan.modeShift')], ['skip', t('plan.modeSkip')]], r.mode)}
+      <div class="tiny muted">${esc(t(r.mode === 'shift' ? 'plan.rangeHintShift' : 'plan.rangeHintSkip'))}</div></div>
+    <div class="stack" style="gap:6px"><div class="grid2"><label class="field">${esc(t('plan.rangeFrom'))}<input class="input" type="date" id="rg-from" value="${esc(r.from)}" min="${min}" max="${max}"></label>
+      <label class="field">${esc(t('plan.rangeTo'))}<input class="input" type="date" id="rg-to" value="${esc(r.to)}" min="${min}" max="${max}"></label></div>
+      <div class="tiny muted">${esc(t('plan.rangeHintDays'))}</div></div>
     <div class="small" id="rg-err" style="color:var(--bad)"></div>
     <button class="btn primary block" data-act="rg-save">${esc(t('common.save'))}</button>`;
 }
@@ -266,25 +274,11 @@ export const actions = {
     });
     ctx.toast(t('plan.shiftedToast'));
   },
-  'dp-mark'(el, ctx) {
-    const { d, mode } = el.dataset;
-    ctx.update((s) => markDay(s, d, 'rest', mode));
-    ctx.toast(t(mode === 'shift' ? 'plan.shiftedToast' : 'plan.restSkipToast'));
-  },
-  'dp-sick'(el, ctx) {
-    const { d, mode } = el.dataset;
-    ctx.update((s) => markDay(s, d, 'sick', mode));
-    ctx.toast(t('plan.sickToast'));
-  },
   'dp-unmark'(el, ctx) {
     const d = el.dataset.d;
     ctx.update((s) => unmarkDay(s, d));
   },
-  'dp-range'(el, ctx) {
-    const d = el.dataset.d;
-    rangeDraft = { from: d, to: d, type: 'rest', mode: 'shift' };
-    ctx.openSheet(rangeSheet);
-  },
+  'dp-range'(el, ctx) { openRange(ctx, el.dataset.d, el.dataset.type || 'rest', el.dataset.mode || 'shift'); },
   'rg-type'(el, ctx) { keepRange(); rangeDraft.type = el.dataset.v; ctx.refreshSheet(); },
   'rg-mode'(el, ctx) { keepRange(); rangeDraft.mode = el.dataset.v; ctx.refreshSheet(); },
   'rg-save'(el, ctx) {
@@ -296,9 +290,13 @@ export const actions = {
     if (from < addDays(today(), -MAX_BACK)) { err.textContent = t('plan.rangeErrOld', { n: MAX_BACK }); return; }
     let n = 0;
     ctx.update((s) => { n = markRange(s, from, to, type, mode); });
+    const after = rangeDraft.after;
     rangeDraft = null;
     ctx.closeSheet();
-    ctx.toast(t('plan.rangeDone', { n }));
+    // Ein Tag → gleiche Meldung wie früher bei den einzelnen Knöpfen, mehrere → Anzahl
+    ctx.toast(from !== to ? t('plan.rangeDone', { n })
+      : t(type === 'sick' ? 'plan.sickToast' : mode === 'shift' ? 'plan.shiftedToast' : 'plan.restSkipToast'));
+    after?.();
   },
   'dp-other'(el, ctx) { openOther(ctx, el.dataset.d); },
   'dp-quick-done'(el, ctx) {

@@ -511,9 +511,19 @@ a.icon-btn, a.head-btn { color: var(--text); }
 .lgline.alt { background: var(--cardio); }
 /* Beim Laden bzw. wenn der Start nach einem Update nicht geklappt hat (js/boot.js) */
 .boot-msg { margin: 40vh auto 0; max-width: 320px; text-align: center; display: flex; flex-direction: column; gap: 16px; align-items: center; color: var(--muted); }
-/* Tagesübersicht: ‹ | Datum | › ✕ – Datum bleibt mittig */
-.day-head-grid { display: grid; grid-template-columns: 86px 1fr 86px; align-items: center; gap: 6px; }
-.day-head-grid h2 { font-size: 1rem; }
+/* Tagesübersicht: oben Griff-Strich mit ✕ rechts, darunter ‹ | Datum | › – Datum genau mittig und auf einer Zeile.
+   Der Griff-Strich des Fensters wandert in den Kopf (bleibt mit dem ✕ oben stehen). */
+.sheet:has(.day-head) > .grab { display: none; }
+.day-head { display: flex; flex-direction: column; gap: 4px; }
+.day-top { position: relative; height: 34px; display: flex; align-items: center; justify-content: center; }
+.day-x { position: absolute; right: 0; top: 0; }
+.day-head-grid { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 8px; }
+.day-title { text-align: center; min-width: 0; }
+.day-head-grid h2 { font-size: min(1.06rem, 4.9vw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Plan-Karte im Tag: Cardio mit Trennlinie abgesetzt */
+.day-plan .btn.sm { min-height: 40px; font-size: .824rem; }
+.day-plan .grid2 { gap: 8px; }
+.day-plan-cardio { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
 
 /* Übung: kg pro Seite (×2) im Training an/aus */
 .mini-pill { position: relative; height: 24px; min-width: 34px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--card-2);

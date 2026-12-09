@@ -24,13 +24,15 @@ function sheet(state) {
   if (!day) return null;
   const d = day;
   const isToday = d === today();
-  // Kopf: ‹ | Datum | › ✕ (drei Spalten, Datum bleibt in der Mitte)
-  const head = `<div class="day-head day-head-grid">
-    <div><button class="icon-btn" data-act="day-step" data-v="-1" aria-label="${esc(t('common.prev'))}">${icon(I.back)}</button></div>
-    <div style="text-align:center"><h2>${esc(longDate(d))}</h2>${isToday ? `<div class="tiny" style="color:var(--accent);font-weight:700">${esc(t('common.today'))}</div>` : `<button type="button" class="link tiny" data-act="day-today">${esc(t('common.toToday'))}</button>`}</div>
-    <div class="row" style="gap:6px;justify-content:flex-end">${d >= addDays(today(), MAX_AHEAD) ? ''
-      : `<button class="icon-btn" data-act="day-step" data-v="1" aria-label="${esc(t('common.next'))}">${icon(I.chevron)}</button>`}
-      <button class="icon-btn" data-act="sheet-close" aria-label="${esc(t('common.close'))}">${icon(I.x)}</button></div></div>`;
+  // Kopf (bleibt oben stehen): oben Griff-Strich und ✕ rechts, darunter ‹ Datum › – Pfeile gleich breit, Datum genau in
+  // der Mitte und auf einer Zeile. Bis v119 stand das ✕ neben ›, das Datum sass schief und brach um (Wunsch Nutzer 9.12.).
+  const head = `<div class="day-head">
+    <div class="day-top"><span class="grab"></span><button class="icon-btn sm day-x" data-act="sheet-close" aria-label="${esc(t('common.close'))}">${icon(I.x)}</button></div>
+    <div class="day-head-grid">
+      <button class="icon-btn" data-act="day-step" data-v="-1" aria-label="${esc(t('common.prev'))}">${icon(I.back)}</button>
+      <div class="day-title"><h2>${esc(longDate(d))}</h2>${isToday ? `<div class="tiny" style="color:var(--accent);font-weight:700">${esc(t('common.today'))}</div>` : `<button type="button" class="link tiny" data-act="day-today">${esc(t('common.toToday'))}</button>`}</div>
+      ${d >= addDays(today(), MAX_AHEAD) ? '<span></span>'
+        : `<button class="icon-btn" data-act="day-step" data-v="1" aria-label="${esc(t('common.next'))}">${icon(I.chevron)}</button>`}</div></div>`;
   const parts = [];
   const future = d > today();
   const planCard = planEdit.dayPlanCard(state, d);
@@ -115,6 +117,8 @@ export const actions = {
   },
   // Anderes Training aus der Tagesübersicht → danach wieder die Tagesübersicht
   'dp-other'(el, ctx) { const d = el.dataset.d; planEdit.openOther(ctx, d, () => open(ctx, d)); },
+  // Ruhetag oder krank aus der Tagesübersicht → danach wieder die Tagesübersicht
+  'dp-range'(el, ctx) { const d = el.dataset.d; planEdit.openRange(ctx, d, el.dataset.type || 'rest', el.dataset.mode || 'shift', () => open(ctx, d)); },
   'day-open'(el, ctx) { openWorkout = null; open(ctx, el.dataset.d); },
   'day-workout'(el, ctx) { openWorkout = openWorkout === el.dataset.id ? null : el.dataset.id; ctx.refreshSheet(); },
   'day-today'(el, ctx) {

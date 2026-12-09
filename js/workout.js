@@ -212,6 +212,13 @@ export function refillFor(state, name, uni, sets) {
   });
 }
 
+/**
+ * Einseitig als Standard für eine Plan-Übung: Häkchen im Trainings-Editor (`e.uni`) oder in der Übungsliste
+ * („Einseitig (L/R)“ in exLib). Vor v120 galt die Übungsliste nur für im Training hinzugefügte Übungen – geplante
+ * einseitige Übungen starteten beidseitig (Wunsch Nutzer 9.12.). `name` = Variante statt Hauptübung.
+ */
+const planUni = (state, e, name = e.name) => !!e.uni || exCfg(state, name).uni;
+
 export function startWorkout(state, planId) {
   const plan = state.plans.find((p) => p.id === planId);
   if (!plan) return;
@@ -229,13 +236,13 @@ export function startWorkout(state, planId) {
       muscle: e.muscle,
       variant: e.variant,
       optional: e.optional,
-      uni: !!e.uni, // im Trainings-Editor als „einseitig“ vorgemerkt
+      uni: planUni(state, e), // im Trainings-Editor oder in der Übungsliste als „einseitig“ vorgemerkt
       ...loadRule(state, e.name, today()),
       varRule: e.variant ? loadRule(state, e.variant.name, today()) : null,
       useVar: false,
       skipped: e.optional, // optionale Übungen sind erst mal übersprungen
-      sets: prefill(state, e.name, !!e.uni, {}, setCount(e)),
-      varSets: e.variant ? prefill(state, e.variant.name, !!e.uni, {}, setCount(e)) : null,
+      sets: prefill(state, e.name, planUni(state, e), {}, setCount(e)),
+      varSets: e.variant ? prefill(state, e.variant.name, planUni(state, e, e.variant.name), {}, setCount(e)) : null,
     })),
   };
 }
@@ -339,11 +346,11 @@ export function startEdit(state, id, back = 'training') {
   const opt = { exclude: w.id, before: w.date };
   const bare = !w.exercises.length;
   const fromPlan = (e) => ({
-    key: e.id, name: e.name, target: e.target, muscle: e.muscle, variant: e.variant, optional: e.optional, uni: !!e.uni, ...loadRule(state, e.name, w.date),
+    key: e.id, name: e.name, target: e.target, muscle: e.muscle, variant: e.variant, optional: e.optional, uni: planUni(state, e), ...loadRule(state, e.name, w.date),
     varRule: e.variant ? loadRule(state, e.variant.name, w.date) : null, useVar: false,
     skipped: bare ? e.optional : true,
-    sets: prefill(state, e.name, !!e.uni, opt, setCount(e)),
-    varSets: e.variant ? prefill(state, e.variant.name, !!e.uni, opt, setCount(e)) : null,
+    sets: prefill(state, e.name, planUni(state, e), opt, setCount(e)),
+    varSets: e.variant ? prefill(state, e.variant.name, planUni(state, e, e.variant.name), opt, setCount(e)) : null,
   });
   const saved = w.exercises.map((ex) => {
     const pe = plan?.ex.find((e) => e.name === ex.name || e.variant?.name === ex.name);
