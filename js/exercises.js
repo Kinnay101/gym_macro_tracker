@@ -10,10 +10,8 @@
 //          im Training bzw. am gespeicherten Training – spätere Messungen ändern alte Trainings nicht (Wunsch Nutzer 5.12.).
 // Eingetippt und als „Zuletzt“ angezeigt wird immer der Wert wie an der Maschine (pro Seite / ohne Stange).
 // Volumen, 1RM, Bestwerte und Rangliste rechnen mit dem bewegten Gewicht: am gespeicherten Satz steht dafür `load`.
-import { uid, today } from './util.js';
+import { uid, today, nameKey, sameName as same } from './util.js';
 import { livePlans, splitFor, defaultPlans } from './plan.js';
-
-const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
 export function libEntry(state, name) {
   return (state.exLib || []).find((x) => same(x.name, name)) || null;
@@ -68,14 +66,14 @@ export function deleteExercise(state, name) {
 }
 
 /**
- * Muskelgruppe je Übungsname (klein geschrieben) → Map. Reihenfolge = Vorrang: Vorlage, gespeicherte Trainings (das
+ * Muskelgruppe je Übungsname (`nameKey`) → Map. Reihenfolge = Vorrang: Vorlage, gespeicherte Trainings (das
  * neueste gewinnt), eigene Übungsliste. Die Vorlage hilft bei Übungen, die nur Freunde machen (Rangliste).
  */
 export function muscleLookup(state) {
   const m = new Map();
-  for (const p of defaultPlans()) for (const e of p.ex) for (const n of [e.name, e.variant?.name]) if (n) m.set(n.toLowerCase(), e.muscle);
-  for (const w of [...(state.workouts || [])].sort((a, b) => a.date.localeCompare(b.date))) for (const e of w.exercises || []) if (e.muscle && e.name) m.set(e.name.toLowerCase(), e.muscle);
-  for (const x of allExercises(state)) if (x.muscle) m.set(x.name.toLowerCase(), x.muscle);
+  for (const p of defaultPlans()) for (const e of p.ex) for (const n of [e.name, e.variant?.name]) if (n) m.set(nameKey(n), e.muscle);
+  for (const w of [...(state.workouts || [])].sort((a, b) => a.date.localeCompare(b.date))) for (const e of w.exercises || []) if (e.muscle && e.name) m.set(nameKey(e.name), e.muscle);
+  for (const x of allExercises(state)) if (x.muscle) m.set(nameKey(x.name), x.muscle);
   return m;
 }
 
@@ -86,7 +84,7 @@ export function muscleLookup(state) {
 export function allExercises(state) {
   const map = new Map();
   const get = (name) => {
-    const k = name.trim().toLowerCase();
+    const k = nameKey(name);
     if (!map.has(k)) map.set(k, { name: name.trim(), muscle: null, lib: null, plans: [], last: null, count: 0 });
     return map.get(k);
   };
@@ -103,6 +101,7 @@ export function allExercises(state) {
       for (const n of [e.name, e.variant?.name]) {
         if (!n?.trim()) continue;
         const x = get(n);
+        if (!x.plans.length) x.name = n.trim(); // Schreibweise: Übungsliste vor Training vor Verlauf
         x.muscle = e.muscle || x.muscle;
         if (!x.plans.includes(p.name)) x.plans.push(p.name);
       }
@@ -117,6 +116,24 @@ export function allExercises(state) {
   }
   // Gelöschte Übungen (nur noch im Verlauf) nicht mehr anzeigen – ausser sie steht wieder in einem Training
   return [...map.values()].filter((x) => !x.lib?.hidden || x.plans.length).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+/** Bekannte Schreibweise eines Übungsnamens („bench press“ → „Bench Press“); unbekannte Namen bleiben, wie sie sind. */
+export function knownName(state, name) {
+  return allExercises(state).find((x) => same(x.name, name))?.name || name;
+}
+
+/** Ziel einer Übung (z. B. „obere Brust“): aus der Übungsliste, sonst das erste aus den Trainings (auch als Variante). */
+export function targetOf(state, name) {
+  const lib = libEntry(state, name)?.target;
+  if (lib) return lib;
+  for (const p of livePlans(state)) {
+    for (const e of p.ex || []) {
+      if (e.target && same(e.name, name)) return e.target;
+      if (e.variant?.target && same(e.variant.name, name)) return e.variant.target;
+    }
+  }
+  return '';
 }
 
 /** Trainings des heute gültigen Splits, in denen die Übung vorkommt (auch als Variante) – in der Reihenfolge des Splits.

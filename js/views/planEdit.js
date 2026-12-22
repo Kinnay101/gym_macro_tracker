@@ -1,10 +1,10 @@
 // Planung bearbeiten: Plan-Teil der Tagesübersicht (Tag ändern, verschieben, Cardio), Split-Editor,
 // Trainings-Editor (Übungen) und fester Cardio-Plan (Wochentage). Wird von Heute, Training und Fortschritt benutzt.
-import { esc, num, today, addDays, icon, I, parseNum, uid, daysBetween } from '../util.js';
+import { esc, num, today, addDays, icon, I, parseNum, uid, daysBetween, nameKey, sameName } from '../util.js';
 import { t, weekdayShort, longDate } from '../i18n.js';
 import { dayPlan, activeSplit, cyclePos, planShort, newPlan, newSplit, planMuscles, MUSCLES, CARDIO_TYPES, splitById, restartAt, removeRestart, unmarkDay, markRange, indexOfPlan, liveSplits, livePlans, editableFrom, reviseSplit, deleteSplit, deletePlan, addWeekly, updateWeekly, removeWeekly, currentWeekly } from '../plan.js';
 import { sheetHead, seg } from '../ui.js';
-import { targetList } from '../exercises.js';
+import { targetList, allExercises, knownName, targetOf } from '../exercises.js';
 import { splitName } from './today.js';
 import { setCount, splitSets } from '../workout.js';
 import { muscleSets } from '../ui.js';
@@ -195,13 +195,35 @@ export function openSplit(ctx, id) {
 
 // ---------- Trainings-Editor ----------
 let planDraft = null; // { plan, isNew }
+let namedAs = new WeakMap(); // Zeile (Übung im Entwurf) → Name, für den Muskelgruppe/Ziel zuletzt gesetzt wurden
+
+/**
+ * Bekannte Übung gewählt → Muskelgruppe und Ziel aus der Übungsliste bzw. den Trainings. Vorher behielt eine neue Zeile
+ * die Muskelgruppe der Übung darüber (Lat Pulldown nach Hammer Curl = Bizeps, Sätze pro Muskel falsch; 22.12.).
+ * Nur wenn die Übung wechselt – von Hand Geändertes bleibt. Felder direkt setzen statt neu zeichnen: change kommt beim
+ * Verlassen des Feldes, ein Neuzeichnen würde den Tipp auf den nächsten Knopf verschlucken.
+ */
+function adoptExercise(state, e, i) {
+  const before = namedAs.get(e) || '';
+  if (sameName(before, e.name)) return;
+  namedAs.set(e, e.name);
+  const known = allExercises(state).find((x) => sameName(x.name, e.name));
+  if (!known) return;
+  if (known.muscle) e.muscle = known.muscle;
+  // Ziel der vorherigen Übung nicht mitnehmen; in einer neuen Zeile schon Getipptes bleibt
+  e.target = targetOf(state, e.name) || (before ? null : e.target);
+  const field = (f) => document.querySelector(`[data-in="pe-ex"][data-f="${f}"][data-i="${i}"]`);
+  const m = field('muscle'); if (m) m.value = e.muscle;
+  const tg = field('target'); if (tg) tg.value = e.target ?? '';
+}
 let splitSetsDetails = false; // Karte „Sätze pro Muskel im Split“: Details je Ziel
 
 function planSheet(state) {
   const d = planDraft;
   if (!d) return null;
   const p = d.plan;
-  const names = [...new Set([...state.plans.flatMap((x) => x.ex.map((e) => e.name)), ...state.workouts.flatMap((w) => w.exercises.map((e) => e.name))])].sort();
+  // Alle Übungen wie unter Training → Übungen; bis v120 fehlten dort neu angelegte, die noch in keinem Training waren (Meldung Nutzer 22.12.)
+  const names = allExercises(state).map((x) => x.name);
   const rows = p.ex.map((e, i) => `<div class="stack" style="gap:6px;padding:8px 0;border-bottom:1px solid var(--line)">
       <div class="row" style="gap:6px"><span class="tiny muted" style="width:22px">${i + 1}.</span>
         <input class="input grow" data-in="pe-ex" data-f="name" data-i="${i}" value="${esc(e.name)}" data-combo="ex-names" data-combo-new="combo.newEx" autocomplete="off" placeholder="${esc(t('plan.exName'))}">
@@ -235,6 +257,7 @@ export function openPlan(ctx, id) {
   const p = id ? ctx.state.plans.find((x) => x.id === id) : newPlan('');
   if (!p) return;
   planDraft = { plan: structuredClone(p), isNew: !id };
+  namedAs = new WeakMap(planDraft.plan.ex.map((e) => [e, e.name]));
   // kg pro Seite / Grundgewicht gehören zur Übung und werden nur in der Übungsliste eingestellt (4.12., Wunsch Nutzer:
   // im Trainings-Editor war unklar, ob es für die Übung oder die Variante gilt)
   planDraft.initial = JSON.stringify(planDraft.plan);
@@ -433,6 +456,10 @@ export const actions = {
     if (!p.name) { err.textContent = t('plan.needName'); return; }
     p.ex = p.ex.map((e) => ({ ...e, name: e.name.trim() })).filter((e) => e.name);
     if (!p.ex.length) { err.textContent = t('plan.needEx'); return; }
+    // Neu eingetippte Übung, die es schon gibt („bench press“) → vorhandene Schreibweise; schon enthaltene bleiben wie getippt
+    const before = new Set(JSON.parse(planDraft.initial).ex.flatMap((e) => [nameKey(e.name), nameKey(e.variant?.name)]));
+    const spell = (n) => (before.has(nameKey(n)) ? n.trim() : knownName(ctx.state, n.trim()));
+    p.ex = p.ex.map((e) => ({ ...e, name: spell(e.name), ...(e.variant ? { variant: { ...e.variant, name: spell(e.variant.name) } } : {}) }));
     p.short = (p.short || '').trim() || null;
     const isNew = planDraft.isNew;
     // Alte Pläne können noch x2/base an der Übung tragen (vor 4.12.) – gehört nicht ins Training
@@ -496,12 +523,13 @@ export const changes = {
     if (day?.cardio) day.cardio.type = el.value;
   },
   'se-start'(el) { if (splitDraft) splitDraft.startIdx = Number(el.value); },
-  'pe-ex'(el) {
+  'pe-ex'(el, ctx) {
     if (!planDraft) return;
     const e = planDraft.plan.ex[Number(el.dataset.i)];
     if (!e) return;
     if (el.type === 'checkbox') e[el.dataset.f === 'uni' ? 'uni' : 'optional'] = el.checked;
     else if (el.tagName === 'SELECT') e[el.dataset.f] = el.value;
+    else if (el.dataset.f === 'name') adoptExercise(ctx.state, e, Number(el.dataset.i));
   },
   cw(el, ctx) {
     const { id, f } = el.dataset;

@@ -1,6 +1,6 @@
 // Training: laufendes Training starten/beenden, frühere Sätze, Bestwerte (PRs), Volumen.
-import { uid, today, e1rm, num } from './util.js';
-import { exCfg, loadOf, hasLoadRule, weightOn } from './exercises.js';
+import { uid, today, e1rm, num, nameKey, sameName } from './util.js';
+import { exCfg, loadOf, hasLoadRule, weightOn, allExercises } from './exercises.js';
 
 // ---- Einseitige Ausführung (links/rechts) ----
 // Eine Übung kann einseitig gemacht werden (Knopf „L/R“ im Training, Standard im Trainings-Editor). Dann gibt es pro Satz
@@ -15,6 +15,21 @@ export const UNI = '|uni';
 export const trackOf = (ex) => (ex.uni ? ex.name + UNI : ex.name);
 export const isUniTrack = (key) => typeof key === 'string' && key.endsWith(UNI);
 export const trackBase = (key) => (isUniTrack(key) ? key.slice(0, -UNI.length) : key);
+/** Vergleichsschlüssel einer Spur (Gross-/Kleinschreibung egal, siehe `nameKey`). */
+export const trackKey = (key) => nameKey(trackBase(key)) + (isUniTrack(key) ? UNI : '');
+/**
+ * Spuren mit einheitlicher Schreibweise: `namer(spur)` liefert für „bench press“ und „Bench Press“ denselben Namen (aus
+ * Übungsliste/Training, sonst die zuerst gesehene) – so lassen sich die Werte zusammenfassen und trotzdem schön anzeigen.
+ */
+export function trackNamer(state) {
+  const names = new Map(allExercises(state).map((x) => [nameKey(x.name), x.name]));
+  return (key) => {
+    const base = trackBase(key);
+    const k = nameKey(base);
+    if (!names.has(k)) names.set(k, base.trim());
+    return names.get(k) + (isUniTrack(key) ? UNI : '');
+  };
+}
 /** Einseitig für diesen Satz? Eigene Angabe am Satz, sonst die der Übung. */
 export const isUniSet = (ex, s) => (s?.uni != null ? !!s.uni : !!ex?.uni);
 /** Spur eines Satzes (Übungsname, einseitig mit „|uni“). */
@@ -73,7 +88,7 @@ export function workingSets(ex, uni = null) {
   });
 }
 /** Arbeitssätze einer Spur in einer gespeicherten Übung. */
-const trackSets = (ex, key) => (ex.name === trackBase(key) ? workingSets(ex, isUniTrack(key)) : []);
+const trackSets = (ex, key) => (sameName(ex.name, trackBase(key)) ? workingSets(ex, isUniTrack(key)) : []);
 
 /**
  * Trainings, die als „vorher“ gelten. Beim Bearbeiten eines gespeicherten Trainings (`opt.exclude` = seine ID,
@@ -88,7 +103,7 @@ export function lastSetsFor(state, name, uni = false, opt = {}) {
   const ws = earlier(state, opt).sort(sortByDate).reverse();
   for (const w of ws) {
     for (const ex of w.exercises) {
-      if (ex.name !== name) continue;
+      if (!sameName(ex.name, name)) continue;
       const sets = ex.sets.filter((s) => s.done && isUniSet(ex, s) === !!uni);
       if (sets.length) return { date: w.date, sets };
     }
@@ -100,7 +115,7 @@ export function lastSetsFor(state, name, uni = false, opt = {}) {
 export function lastSessionFor(state, name, opt = {}) {
   const ws = earlier(state, opt).sort(sortByDate).reverse();
   for (const w of ws) {
-    const sets = w.exercises.filter((e) => e.name === name).flatMap((e) => e.sets.filter((s) => s.done));
+    const sets = w.exercises.filter((e) => sameName(e.name, name)).flatMap((e) => e.sets.filter((s) => s.done));
     if (sets.length) return { date: w.date, sets };
   }
   return null;
@@ -110,7 +125,7 @@ export function lastSessionFor(state, name, opt = {}) {
 function lastMix(state, name, opt = {}) {
   const ws = earlier(state, opt).sort(sortByDate).reverse();
   for (const w of ws) {
-    const ex = w.exercises.find((e) => e.name === name && e.sets.some((s) => s.done && !s.warmup));
+    const ex = w.exercises.find((e) => sameName(e.name, name) && e.sets.some((s) => s.done && !s.warmup));
     if (!ex) continue;
     const pat = ex.sets.filter((s) => s.done && !s.warmup).map((s) => isUniSet(ex, s));
     return pat.some(Boolean) && !pat.every(Boolean) ? pat : null;
@@ -353,12 +368,12 @@ export function startEdit(state, id, back = 'training') {
     varSets: e.variant ? prefill(state, e.variant.name, planUni(state, e, e.variant.name), opt, setCount(e)) : null,
   });
   const saved = w.exercises.map((ex) => {
-    const pe = plan?.ex.find((e) => e.name === ex.name || e.variant?.name === ex.name);
+    const pe = plan?.ex.find((e) => sameName(e.name, ex.name) || (e.variant && sameName(e.variant.name, ex.name)));
     const sets = ex.sets.map(({ load, drops, ...s }) => ({
       ...s, id: uid(), done: true, uni: isUniSet(ex, s),
       ...(drops?.length ? { drops: drops.map(({ load: _l, ...d }) => ({ ...d, id: uid() })) } : {}),
     }));
-    const isVar = !!pe?.variant && pe.variant.name === ex.name && pe.name !== ex.name;
+    const isVar = !!pe?.variant && sameName(pe.variant.name, ex.name) && !sameName(pe.name, ex.name);
     // Regel wie gespeichert für die gemachte Übung; die jeweils andere (Haupt-/Variante) aus der Übungsliste
     const savedRule = { ...(ex.x2 ? { x2: true } : {}), ...(ex.base > 0 ? { base: ex.base } : {}), ...(ex.bw > 0 ? { bw: ex.bw } : {}) };
     return {
@@ -369,8 +384,8 @@ export function startEdit(state, id, back = 'training') {
       varSets: isVar ? sets : (pe?.variant ? prefill(state, pe.variant.name, !!ex.uni, opt, setCount(pe)) : null),
     };
   });
-  const have = new Set(w.exercises.map((e) => e.name));
-  const rest = (plan?.ex || []).filter((e) => !have.has(e.name) && !have.has(e.variant?.name)).map(fromPlan);
+  const have = new Set(w.exercises.map((e) => nameKey(e.name)));
+  const rest = (plan?.ex || []).filter((e) => !have.has(nameKey(e.name)) && !(e.variant && have.has(nameKey(e.variant.name)))).map(fromPlan);
   state.editing = { id: w.id, planId: w.planId, date: w.date, note: w.note || '', back, exercises: [...saved, ...rest], initial: null };
   state.editing.initial = JSON.stringify(state.editing.exercises);
   return true;
@@ -413,11 +428,11 @@ function addSets(out, muscle, target, n) {
   m.t.set(k, x);
 }
 
-/** Ziel je Übungsname (klein): aus den aktuellen (nicht archivierten) Trainings, auch Varianten, sonst aus der Übungsliste. */
+/** Ziel je Übungsname (`nameKey`): aus den aktuellen (nicht archivierten) Trainings, auch Varianten, sonst aus der Übungsliste. */
 function targetIndex(state) {
   const m = new Map();
   const add = (name, target) => {
-    const k = String(name || '').trim().toLowerCase();
+    const k = nameKey(name);
     if (k && String(target || '').trim() && !m.has(k)) m.set(k, String(target).trim());
   };
   for (const p of state.plans || []) if (!p.archived) for (const e of p.ex || []) { add(e.name, e.target); add(e.variant?.name, e.variant?.target); }
@@ -432,7 +447,7 @@ export function setsByTarget(state, fromKey, toKey) {
   for (const w of state.workouts) {
     if (w.date < fromKey || w.date > toKey) continue;
     // aktuelles Ziel aus Plan/Übungsliste zuerst (umbenannte Ziele zählen zusammen), sonst das beim Training gespeicherte
-    for (const ex of w.exercises) addSets(out, ex.muscle, idx.get(String(ex.name || '').trim().toLowerCase()) || ex.target || '', workingSets(ex).length);
+    for (const ex of w.exercises) addSets(out, ex.muscle, idx.get(nameKey(ex.name)) || ex.target || '', workingSets(ex).length);
   }
   return out;
 }

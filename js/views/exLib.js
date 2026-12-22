@@ -1,9 +1,9 @@
 // Übungen: Liste aller Übungen (Training → Übungen), Übung bearbeiten (Name, Muskel, kg pro Seite, Grundgewicht,
 // einseitig) und die Auswahl „Übung hinzufügen“ im laufenden Training.
-import { esc, num, icon, I, parseNum, today } from '../util.js';
+import { esc, num, icon, I, parseNum, today, sameName } from '../util.js';
 import { t, shortDate } from '../i18n.js';
-import { MUSCLES, livePlans } from '../plan.js';
-import { allExercises, libEntry, setLib, renameExercise, loadOf, historyCount, reapplyHistory, targetList, deleteExercise, splitPlansOf, weightOn } from '../exercises.js';
+import { MUSCLES } from '../plan.js';
+import { allExercises, libEntry, setLib, renameExercise, loadOf, historyCount, reapplyHistory, targetList, deleteExercise, splitPlansOf, weightOn, targetOf } from '../exercises.js';
 import { sheetHead } from '../ui.js';
 
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(label)}</option>`;
@@ -58,25 +58,13 @@ function editSheet(state) {
 }
 
 function openEdit(ctx, name, { onPick = null, prefill = '', muscle = 'chest' } = {}) {
-  const info = name ? allExercises(ctx.state).find((x) => x.name.toLowerCase() === name.toLowerCase()) : null;
+  const info = name ? allExercises(ctx.state).find((x) => sameName(x.name, name)) : null;
   const lib = name ? libEntry(ctx.state, name) : null;
-  draft = { from: name || null, name: name || prefill, muscle: info?.muscle || muscle, target: lib?.target || (name ? planTarget(ctx.state, name) : ''), x2: !!lib?.x2, base: lib?.base ?? null, bw: !!lib?.bw, uni: !!lib?.uni, onPick };
+  draft = { from: name || null, name: name || prefill, muscle: info?.muscle || muscle, target: name ? targetOf(ctx.state, name) : '', x2: !!lib?.x2, base: lib?.base ?? null, bw: !!lib?.bw, uni: !!lib?.uni, onPick };
   draft.targetBefore = draft.target;
   const initial = JSON.stringify({ ...draft, onPick: null });
   // Wie die Trainings-Bearbeitung: nur ✕ oder Speichern schliessen; mit Änderungen erst nachfragen
   ctx.openSheet(editSheet, { modal: true, guard: () => !draft || JSON.stringify({ ...draft, onPick: null }) === initial || ctx.confirm(t('common.discardChanges'), t('common.discard')) });
-}
-
-/** Ziel der Übung aus den Trainings (erstes gefundenes, auch als Variante). */
-function planTarget(state, name) {
-  const n = name.toLowerCase();
-  for (const p of livePlans(state)) {
-    for (const e of p.ex || []) {
-      if (e.name.toLowerCase() === n && e.target) return e.target;
-      if (e.variant?.name?.toLowerCase() === n && e.variant.target) return e.variant.target;
-    }
-  }
-  return '';
 }
 
 /** Rechenbeispiel unter den Einstellungen; mit Körpergewicht: 10 kg Zusatz + letzte Messung (ohne Messung: Hinweis). */
@@ -116,7 +104,7 @@ function pickerSheet(state) {
   const rows = list.slice(0, 60).map((x) => `<button type="button" class="item item-btn" data-act="xp-pick" data-name="${esc(x.name)}">
       <div class="grow" style="min-width:0"><div style="font-weight:600">${esc(x.name)}</div><div class="meta">${esc(x.muscle ? t('m.' + x.muscle) : '')}${x.last ? ` · ${esc(t('ex.lastDone', { date: shortDate(x.last) }))}` : ''}</div></div>${icon(I.plus)}</button>`).join('');
   return `${sheetHead(t('active.addEx'))}
-    <button class="btn block" data-act="xp-new">${icon(I.plus)} ${esc(q && !list.some((x) => x.name.toLowerCase() === q) ? t('ex.addNew', { name: picker.q.trim() }) : t('ex.new'))}</button>
+    <button class="btn block" data-act="xp-new">${icon(I.plus)} ${esc(q && !list.some((x) => sameName(x.name, q)) ? t('ex.addNew', { name: picker.q.trim() }) : t('ex.new'))}</button>
     <input class="input" data-in="xp-q" value="${esc(picker.q)}" placeholder="${esc(t('ex.search'))}" autocomplete="off">
     ${rows ? `<div class="list">${rows}</div>` : `<div class="small muted">${esc(q ? t('ex.noMatch') : t('ex.none'))}</div>`}`;
 }
@@ -135,23 +123,24 @@ export const actions = {
     const name = draft.name.trim();
     if (!name) { err.textContent = t('ex.needName'); return; }
     const all = allExercises(ctx.state);
-    const renamed = draft.from && draft.from.toLowerCase() !== name.toLowerCase();
-    if ((!draft.from || renamed) && all.some((x) => x.name.toLowerCase() === name.toLowerCase())) { err.textContent = t('ex.exists'); return; }
-    const used = draft.from && all.find((x) => x.name.toLowerCase() === draft.from.toLowerCase());
+    const renamed = draft.from && !sameName(draft.from, name);
+    if ((!draft.from || renamed) && all.some((x) => sameName(x.name, name))) { err.textContent = t('ex.exists'); return; }
+    const used = draft.from && all.find((x) => sameName(x.name, draft.from));
     if (renamed && (used?.plans.length || used?.count) && !(await ctx.confirm(t('ex.renameConfirm', { from: draft.from, to: name }), t('ex.rename')))) return;
     const d = draft;
     const old = draft.from ? libEntry(ctx.state, draft.from) : null;
     const reapply = await askHistory(ctx, draft.from, old, d);
     ctx.update((s) => {
-      if (renamed) renameExercise(s, d.from, name);
+      // auch bei nur anderer Schreibweise („bench press“ → „Bench Press“): überall gleich anzeigen, ohne Nachfrage
+      if (d.from && d.from !== name) renameExercise(s, d.from, name);
       if (reapply) reapplyHistory(s, name, { x2: !!d.x2, base: d.base, bw: !!d.bw });
       // Muskel auch in den Trainings übernehmen, damit Fortschritt (Sätze pro Muskel) stimmt; geändertes Ziel ebenso
       const target = (d.target || '').trim();
       const targetChanged = target !== (d.targetBefore || '').trim();
       for (const p of s.plans || []) {
         for (const e of p.ex || []) {
-          if (e.name.toLowerCase() === name.toLowerCase()) { e.muscle = d.muscle; if (targetChanged) e.target = target; }
-          if (targetChanged && e.variant?.name?.toLowerCase() === name.toLowerCase()) e.variant.target = target || null;
+          if (sameName(e.name, name)) { e.muscle = d.muscle; if (targetChanged) e.target = target; }
+          if (targetChanged && e.variant && sameName(e.variant.name, name)) e.variant.target = target || null;
         }
       }
       setLib(s, name, { name, muscle: d.muscle, x2: !!d.x2, base: d.base > 0 ? d.base : null, bw: !!d.bw, uni: !!d.uni, ...(target ? { target } : { target: null }) });
@@ -164,7 +153,7 @@ export const actions = {
   // Löschen: aus der Liste und aus allen Trainings; gespeicherte Trainings/Bestwerte bleiben (mit Rückgängig)
   async 'xl-delete'(el, ctx) {
     const name = draft.from;
-    const info = allExercises(ctx.state).find((x) => x.name.toLowerCase() === name.toLowerCase());
+    const info = allExercises(ctx.state).find((x) => sameName(x.name, name));
     const msg = info?.plans.length ? t('ex.deleteConfirmPlans', { name, list: info.plans.join(', ') }) : t('ex.deleteConfirm', { name });
     if (!(await ctx.confirm(msg, t('common.delete')))) return;
     const before = { plans: structuredClone(ctx.state.plans), exLib: structuredClone(ctx.state.exLib || []) };

@@ -1,12 +1,12 @@
 // Freunde & Rangliste (Teil des Fortschritt-Tabs, Umschalter "Freunde")
-import { esc, num, icon, I } from '../util.js';
+import { esc, num, icon, I, nameKey } from '../util.js';
 import { t, shortDate } from '../i18n.js';
 import * as sync from '../sync.js';
 import * as social from '../social.js';
 import { seg, sheetHead, trackLabel } from '../ui.js';
 import { MUSCLES } from '../plan.js';
 import { muscleLookup } from '../exercises.js';
-import { trackBase } from '../workout.js';
+import { trackBase, trackKey } from '../workout.js';
 
 let data = null; // { groups, members, stats }
 let loading = false;
@@ -161,7 +161,7 @@ function joinOrCreate(canCancel) {
  * Gleiche Übung = gleicher Name, aber Gross-/Kleinschreibung und doppelte Leerzeichen egal („bench press“ = „Bench Press“).
  * Übungen aus der Vorlage heissen bei allen gleich (Englisch, unabhängig von der App-Sprache). (Frage Nutzer 6.12.)
  */
-const liftKey = (n) => n.toLowerCase().replace(/\s+/g, ' ').trim();
+const liftKey = trackKey;
 
 function board(state, members) {
   const me = sync.getUser().id;
@@ -241,7 +241,7 @@ function liftSheet(state) {
   const group = (title, list) => (list.length ? `<div class="tiny muted pick-head">${esc(title)}</div><div class="list">${list.map(row).join('')}</div>` : '');
   const muscleOf = muscleLookup(state);
   const groups = new Map([...MUSCLES, 'other'].map((m) => [m, []]));
-  for (const x of xs) (groups.get(muscleOf.get(trackBase(x.name).toLowerCase())) || groups.get('other')).push(x); // liftList ist schon sortiert
+  for (const x of xs) (groups.get(muscleOf.get(nameKey(trackBase(x.name)))) || groups.get('other')).push(x); // liftList ist schon sortiert
   return `${sheetHead(t('progress.exercise'))}
     <input class="input" data-in="fr-lift-q" value="${esc(liftQuery)}" placeholder="${esc(t('ex.searchOnly'))}" autocomplete="off">
     ${[...groups].map(([m, list]) => group(m === 'other' ? t('progress.otherMuscle') : t('m.' + m), list)).join('')}

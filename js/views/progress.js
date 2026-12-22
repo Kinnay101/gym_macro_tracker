@@ -1,7 +1,7 @@
 // Fortschritt: 1RM-Verlauf, Bestwerte, Sätze pro Muskel; Umschalter zu Freunde & Rangliste. Der Kalender (calendar) wird von der Trainingsseite angezeigt.
-import { esc, num, today, addDays, parseKey, dayKey, daysBetween, icon, I, weekStart } from '../util.js';
+import { esc, num, today, addDays, parseKey, dayKey, daysBetween, icon, I, weekStart, nameKey } from '../util.js';
 import { t, monthName, shortDate, weekdayHeaders, longDate, weekdayShort, dayMonth } from '../i18n.js';
-import { historyFor, bestFor, setsByTarget, tracksOf, isUniTrack, trackBase } from '../workout.js';
+import { historyFor, bestFor, setsByTarget, tracksOf, isUniTrack, trackBase, trackNamer } from '../workout.js';
 import { muscleLookup } from '../exercises.js';
 import { goals, sumEntries, dayEntries, kcalToKj } from '../nutrition.js';
 import { MUSCLES, dayPlan, planShort } from '../plan.js';
@@ -21,7 +21,8 @@ const PR_SHOWN = 6;
 
 function exerciseNames(state) {
   const names = new Set();
-  for (const w of state.workouts) for (const e of w.exercises) for (const k of tracksOf(e)) names.add(k); // einseitig = eigene Spur (auch einzelne Sätze)
+  const nameOf = trackNamer(state); // „bench press“ und „Bench Press“ = eine Übung
+  for (const w of state.workouts) for (const e of w.exercises) for (const k of tracksOf(e)) names.add(nameOf(k)); // einseitig = eigene Spur (auch einzelne Sätze)
   return [...names].sort((a, b) => trackLabel(a).localeCompare(trackLabel(b)));
 }
 
@@ -33,7 +34,7 @@ function groupedExercises(state, names) {
   const muscleOf = muscleLookup(state);
   const groups = new Map(MUSCLES.map((m) => [m, []]));
   const other = [];
-  for (const n of names) (groups.get(muscleOf.get(trackBase(n).toLowerCase())) || other).push(n);
+  for (const n of names) (groups.get(muscleOf.get(nameKey(trackBase(n)))) || other).push(n);
   return [...[...groups].filter(([, xs]) => xs.length).map(([m, xs]) => [t('m.' + m), xs]), ...(other.length ? [[t('progress.otherMuscle'), other]] : [])];
 }
 

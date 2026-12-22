@@ -2,7 +2,7 @@
 // Freunde sehen nur shared_stats (und nur freigegebene Bereiche) – nie die eigentlichen Daten.
 import { today, addDays, weekStart, e1rm, round } from './util.js';
 import { currentWeight } from './nutrition.js';
-import { workingSets, setTrack, setE1rm, setVolume } from './workout.js';
+import { workingSets, setTrack, setE1rm, setVolume, trackNamer } from './workout.js';
 import { plannedPerWeek } from './plan.js';
 import { fingerprint } from './docs.js';
 import * as sync from './sync.js';
@@ -27,6 +27,7 @@ export function computeStats(state, now = today()) {
   const share = shareSettings(state);
   const out = {};
   const ws = [...state.workouts].sort(sortByDate);
+  const nameOf = trackNamer(state); // verschiedene Schreibweisen derselben Übung zählen zusammen
 
   if (share.strength) {
     const kg = currentWeight(state);
@@ -35,7 +36,7 @@ export function computeStats(state, now = today()) {
       const best = {};
       for (const w of ws) {
         if (w.date < from) continue;
-        for (const ex of w.exercises) for (const s of workingSets(ex)) { const k = setTrack(ex, s); best[k] = Math.max(best[k] || 0, setE1rm(s)); }
+        for (const ex of w.exercises) for (const s of workingSets(ex)) { const k = nameOf(setTrack(ex, s)); best[k] = Math.max(best[k] || 0, setE1rm(s)); }
       }
       const strength = {};
       // nur das Verhältnis zum Körpergewicht – keine absoluten Kilos, kein Körpergewicht
@@ -76,7 +77,7 @@ export function computeStats(state, now = today()) {
       for (const ex of w.exercises) {
         // pro Spur (einseitig/beidseitig – auch innerhalb einer Übung gemischt) der beste Satz
         const top = {};
-        for (const s of workingSets(ex)) { const k = setTrack(ex, s); top[k] = Math.max(top[k] || 0, setE1rm(s)); }
+        for (const s of workingSets(ex)) { const k = nameOf(setTrack(ex, s)); top[k] = Math.max(top[k] || 0, setE1rm(s)); }
         for (const [k, v] of Object.entries(top)) {
           if (!v) continue;
           if (best[k] && v > best[k]) prs.push({ name: k, date: w.date });

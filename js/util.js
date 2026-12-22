@@ -9,6 +9,19 @@ export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
+// ---- Übungsnamen ----
+// Gleiche Übung = gleicher Name; Gross-/Kleinschreibung und doppelte Leerzeichen egal („bench press“ = „Bench Press“).
+// Bis v120 verglichen „Zuletzt“, 1RM, Bestwerte und Verlauf zeichengenau (Meldung Nutzer 22.12.).
+const nameKeys = new Map(); // gemerkt, weil 1RM/Bestwerte sehr viele Namen vergleichen
+/** Vergleichsschlüssel eines Übungsnamens – nie anzeigen oder speichern. */
+export function nameKey(name) {
+  const s = String(name ?? '');
+  let k = nameKeys.get(s);
+  if (k == null) { k = s.trim().replace(/\s+/g, ' ').toLowerCase(); nameKeys.set(s, k); }
+  return k;
+}
+export const sameName = (a, b) => a === b || nameKey(a) === nameKey(b);
+
 // ---- Datum: Tage werden als "JJJJ-MM-TT" in lokaler Zeit gespeichert ----
 export function dayKey(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
